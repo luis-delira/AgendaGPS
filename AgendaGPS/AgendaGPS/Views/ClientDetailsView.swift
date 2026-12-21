@@ -19,12 +19,12 @@ struct ClientDetailsView: View {
             ScrollView {
                 VStack(spacing: 24) {
 
-                    // --- PROFILE IMAGE con aro dorado ---
-                    ClientImageView(imageUrl: currentClient.imageUrl, size: 130)
+                    // --- FOTO DE PERFIL con aro dorado ---
+                    ClientImageView(filename: currentClient.photoFilename, size: 130)
                         .overlay(Circle().stroke(Theme.goldGradient, lineWidth: 3))
                         .shadow(color: Theme.primaryPink.opacity(0.3), radius: 10, x: 0, y: 5)
 
-                    // --- NAME ---
+                    // --- NOMBRE ---
                     Text(currentClient.name)
                         .font(.largeTitle)
                         .bold()
@@ -32,10 +32,10 @@ struct ClientDetailsView: View {
 
                     VStack(alignment: .leading, spacing: 16) {
 
-                        // --- PHONE ---
+                        // --- TELÉFONO ---
                         InfoRow(icon: "phone.fill", text: currentClient.phoneNumber)
 
-                        // --- EMAIL ---
+                        // --- CORREO ---
                         if let email = currentClient.email, !email.isEmpty {
                             InfoRow(icon: "envelope.fill", text: email)
                         }
@@ -67,7 +67,7 @@ struct ClientDetailsView: View {
                         .padding()
                         .girlyCard(cornerRadius: 14)
 
-                        // --- BIRTHDAY ---
+                        // --- CUMPLEAÑOS ---
                         if let birthday = currentClient.birthday {
                             HStack {
                                 Image(systemName: "gift.fill")
@@ -88,7 +88,7 @@ struct ClientDetailsView: View {
                             .girlyCard(cornerRadius: 14)
                         }
 
-                        // --- NOTES ---
+                        // --- NOTAS ---
                         if let notes = currentClient.notes, !notes.isEmpty {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("Notas adicionales")
@@ -101,6 +101,12 @@ struct ClientDetailsView: View {
                             .padding()
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .girlyCard(cornerRadius: 14)
+                        }
+
+                        // --- HISTORIAL DE TRABAJOS (fotos guardadas en el teléfono) ---
+                        if let clientId = currentClient.id {
+                            ClientPhotoHistorySection(clientId: clientId)
+                                .id(clientId)
                         }
                     }
                     .padding(.horizontal)

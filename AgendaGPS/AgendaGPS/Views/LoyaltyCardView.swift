@@ -31,7 +31,7 @@ struct LoyaltyCardView: View {
                     VStack(spacing: 24) {
 
                         // --- CLIENTA ---
-                        ClientImageView(imageUrl: currentClient.imageUrl, size: 90)
+                        ClientImageView(filename: currentClient.photoFilename, size: 90)
                             .overlay(Circle().stroke(Theme.goldGradient, lineWidth: 3))
                             .shadow(color: Theme.primaryPink.opacity(0.3), radius: 8, x: 0, y: 4)
 

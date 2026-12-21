@@ -9,7 +9,7 @@ struct Client: Identifiable, Codable {
     var phoneNumber: String
     var email: String?
     var notes: String?
-    var imageUrl: String?   // URL http (Hostinger) o nombre de archivo local de iOS
+    var photoFilename: String? // Foto de perfil guardada en este teléfono (nombre del archivo)
     var birthday: Date?     // Solo iOS (Android lo ignora)
     var loyaltyStamps: Int? // Sellos de la tarjeta de fidelidad (0-6)
 
@@ -20,20 +20,20 @@ struct Client: Identifiable, Codable {
         case phone
         case email
         case notes
-        case imageUri
+        // La foto de Android (imageUri, en Hostinger) no se lee ni se modifica desde iOS
         case iosLocalImage   // Foto guardada solo en este iPhone (Android lo ignora)
         case stamps
         case birthday
     }
 
     init(id: String? = nil, name: String, phoneNumber: String, email: String? = nil,
-         notes: String? = nil, imageUrl: String? = nil, birthday: Date? = nil, loyaltyStamps: Int? = nil) {
+         notes: String? = nil, photoFilename: String? = nil, birthday: Date? = nil, loyaltyStamps: Int? = nil) {
         self.id = id
         self.name = name
         self.phoneNumber = phoneNumber
         self.email = email
         self.notes = notes
-        self.imageUrl = imageUrl
+        self.photoFilename = photoFilename
         self.birthday = birthday
         self.loyaltyStamps = loyaltyStamps
     }
@@ -44,10 +44,7 @@ struct Client: Identifiable, Codable {
         phoneNumber = try c.decodeIfPresent(String.self, forKey: .phone) ?? ""
         email = (try c.decodeIfPresent(String.self, forKey: .email)).nilIfEmpty
         notes = (try c.decodeIfPresent(String.self, forKey: .notes)).nilIfEmpty
-        // Preferimos la URL compartida (la ven ambas apps); si no hay, la foto local de iOS
-        let sharedImage = (try c.decodeIfPresent(String.self, forKey: .imageUri)).nilIfEmpty
-        let localImage = (try c.decodeIfPresent(String.self, forKey: .iosLocalImage)).nilIfEmpty
-        imageUrl = sharedImage ?? localImage
+        photoFilename = (try c.decodeIfPresent(String.self, forKey: .iosLocalImage)).nilIfEmpty
         loyaltyStamps = try c.decodeIfPresent(Int.self, forKey: .stamps)
         birthday = try? c.decodeIfPresent(Date.self, forKey: .birthday)
     }
@@ -62,10 +59,7 @@ struct Client: Identifiable, Codable {
         try c.encode(phoneNumber, forKey: .phone)
         try c.encodeIfPresent(email, forKey: .email)
         try c.encodeIfPresent(notes, forKey: .notes)
-        if let imageUrl {
-            // Las URLs las puede ver Android; los archivos locales van en un campo aparte
-            try c.encode(imageUrl, forKey: imageUrl.hasPrefix("http") ? .imageUri : .iosLocalImage)
-        }
+        try c.encodeIfPresent(photoFilename, forKey: .iosLocalImage)
         try c.encodeIfPresent(loyaltyStamps, forKey: .stamps)
         try c.encodeIfPresent(birthday, forKey: .birthday)
     }
@@ -83,7 +77,7 @@ extension Client {
         loyaltyStamps ?? 0
     }
 
-    // Helper to check if today is their birthday
+    // Indica si hoy es su cumpleaños
     var isBirthdayToday: Bool {
         guard let birthday = birthday else { return false }
         let today = Calendar.current.dateComponents([.month, .day], from: Date())

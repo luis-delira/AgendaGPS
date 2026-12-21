@@ -51,32 +51,32 @@ struct AddClientView: View {
                     .padding(.vertical, 8)
                 }
                 
-                Section(header: Text("Personal Information")) {
-                    TextField("Full Name", text: $name)
-                    TextField("Phone", text: $phoneNumber)
+                Section(header: Text("Información personal")) {
+                    TextField("Nombre completo", text: $name)
+                    TextField("Teléfono", text: $phoneNumber)
                         .keyboardType(.phonePad)
-                    TextField("Email (Optional)", text: $email)
+                    TextField("Correo (opcional)", text: $email)
                         .keyboardType(.emailAddress)
                         .autocapitalization(.none)
                 }
                 
-                Section(header: Text("Additional Notes")) {
+                Section(header: Text("Notas adicionales")) {
                     TextEditor(text: $notes)
                         .frame(height: 100)
                 }
             }
             .scrollContentBackground(.hidden)
             .background(GirlyBackground())
-            .navigationTitle("New Client")
+            .navigationTitle("Nueva clienta")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancelar") { dismiss() }
                         .disabled(isUploading)
                 }
                 
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(isUploading ? "Uploading..." : "Save") {
+                    Button(isUploading ? "Guardando..." : "Guardar") {
                         isUploading = true
                         
                         if let image = selectedImage {
@@ -86,7 +86,7 @@ struct AddClientView: View {
                                     phoneNumber: phoneNumber,
                                     email: email,
                                     notes: notes.isEmpty ? nil : notes,
-                                    imageUrl: savedFilename
+                                    photoFilename: savedFilename
                                 )
                                 viewModel.addClient(client: newClient)
                                 isUploading = false
@@ -98,7 +98,7 @@ struct AddClientView: View {
                                 phoneNumber: phoneNumber,
                                 email: email,
                                 notes: notes.isEmpty ? nil : notes,
-                                imageUrl: nil
+                                photoFilename: nil
                             )
                             viewModel.addClient(client: newClient)
                             isUploading = false

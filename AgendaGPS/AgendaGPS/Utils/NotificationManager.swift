@@ -15,7 +15,7 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
     
     func requestAuthorization() {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { success, _ in
-            if success { print("Notifications allowed!") }
+            if success { print("Notificaciones permitidas") }
         }
     }
     
@@ -73,7 +73,7 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.fetchPendingNotifications() }
     }
     
-    // --- NEW: BIRTHDAY NOTIFICATIONS ---
+    // --- NOTIFICACIONES DE CUMPLEAÑOS ---
     func scheduleBirthdayNotification(for client: Client) {
         guard let id = client.id, let birthday = client.birthday else { return }
         

@@ -32,7 +32,7 @@ struct ClientsView: View {
                                     .opacity(0)
 
                                     HStack(spacing: 15) {
-                                        ClientImageView(imageUrl: client.imageUrl, size: 55)
+                                        ClientImageView(filename: client.photoFilename, size: 55)
                                             .overlay(Circle().stroke(Theme.goldGradient, lineWidth: 2))
 
                                         VStack(alignment: .leading, spacing: 4) {

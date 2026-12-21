@@ -66,12 +66,12 @@ class AppointmentsViewModel: ObservableObject {
                 self.isLoading = false
                 
                 if let error = error {
-                    print("Error fetching appointments: \(error.localizedDescription)")
+                    print("Error al cargar las citas: \(error.localizedDescription)")
                     return
                 }
                 
                 guard let documents = querySnapshot?.documents else {
-                    print("No documents found")
+                    print("No se encontraron documentos")
                     return
                 }
                 
@@ -102,11 +102,11 @@ class AppointmentsViewModel: ObservableObject {
             var data = try Firestore.Encoder().encode(savedAppointment)
             data["status"] = "Scheduled" // Valor por defecto de Android
             appointmentsCollection.document(savedAppointment.id!).setData(data)
-            print("Appointment successfully saved!")
+            print("Cita guardada")
 
             NotificationManager.shared.programarNotificacion(para: savedAppointment, avisar24h: avisar24h, avisar30m: avisar30m)
         } catch {
-            print("Error saving appointment: \(error.localizedDescription)")
+            print("Error al guardar la cita: \(error.localizedDescription)")
         }
     }
     
@@ -114,9 +114,9 @@ class AppointmentsViewModel: ObservableObject {
         guard let appointmentId = appointment.id else { return }
         do {
             try appointmentsCollection.document(appointmentId).updateModelFields(from: appointment, fields: Appointment.firestoreFields)
-            print("Appointment successfully updated!")
+            print("Cita actualizada")
         } catch {
-            print("Error updating appointment: \(error.localizedDescription)")
+            print("Error al actualizar la cita: \(error.localizedDescription)")
         }
     }
     
@@ -133,7 +133,7 @@ class AppointmentsViewModel: ObservableObject {
 
         appointmentsCollection.document(id).delete { error in
             if let error = error {
-                print("Error deleting appointment: \(error.localizedDescription)")
+                print("Error al borrar la cita: \(error.localizedDescription)")
             }
         }
     }

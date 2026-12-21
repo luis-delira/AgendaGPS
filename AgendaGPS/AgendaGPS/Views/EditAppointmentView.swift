@@ -60,12 +60,12 @@ struct EditAppointmentView: View {
                         .tint(Theme.primaryPink)
                 }
                 
-                Section(header: Text("Client")) {
+                Section(header: Text("Clienta")) {
                     if clientsViewModel.clients.isEmpty {
                         Text("Cargando clientas...")
                             .foregroundColor(.gray)
                     } else {
-                        Picker("Select Client", selection: $selectedClientId) {
+                        Picker("Seleccionar clienta", selection: $selectedClientId) {
                             ForEach(clientsViewModel.clients) { client in
                                 Text(client.name).tag(client.id ?? "")
                             }
@@ -73,16 +73,16 @@ struct EditAppointmentView: View {
                     }
                 }
                 
-                Section(header: Text("Service Details")) {
-                    TextField("Service (e.g. Corte, Tinte)", text: $serviceName)
+                Section(header: Text("Detalles del servicio")) {
+                    TextField("Servicio (p. ej. corte, tinte)", text: $serviceName)
                     
-                    TextField("Price", value: $price, format: .currency(code: "USD"))
+                    TextField("Precio", value: $price, format: .currency(code: "MXN"))
                         .keyboardType(.decimalPad)
                     
-                    DatePicker("Date & Time", selection: $date)
+                    DatePicker("Fecha y hora", selection: $date)
                 }
                 
-                Section(header: Text("Notes")) {
+                Section(header: Text("Notas")) {
                     TextEditor(text: $notes)
                         .frame(height: 80)
                 }
@@ -100,11 +100,11 @@ struct EditAppointmentView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancelar") { dismiss() }
                 }
                 
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Save") {
+                    Button("Guardar") {
                         guard let client = clientsViewModel.clients.first(where: { $0.id == selectedClientId }) else { return }
                         
                         var updatedAppointment = appointment

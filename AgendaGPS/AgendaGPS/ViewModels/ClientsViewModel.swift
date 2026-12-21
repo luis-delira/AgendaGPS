@@ -39,12 +39,12 @@ class ClientsViewModel: ObservableObject {
                 self.isLoading = false
                 
                 if let error = error {
-                    print("Error fetching clients: \(error.localizedDescription)")
+                    print("Error al cargar las clientas: \(error.localizedDescription)")
                     return
                 }
                 
                 guard let documents = querySnapshot?.documents else {
-                    print("No documents found")
+                    print("No se encontraron documentos")
                     return
                 }
                 
@@ -66,9 +66,9 @@ class ClientsViewModel: ObservableObject {
     // --- ALMACENAMIENTO LOCAL DE IMÁGENES ---
     // Guarda la foto en el dispositivo y devuelve el nombre del archivo,
     // que se almacena en el campo iosLocalImage de Firestore.
-    // Si la clienta tenía una foto local anterior, la borramos para no acumular archivos.
-    func saveImageLocally(image: UIImage, replacing oldImageUrl: String? = nil, completion: @escaping (String?) -> Void) {
-        if let old = oldImageUrl, !old.isEmpty, !old.hasPrefix("http") {
+    // Si la clienta tenía una foto anterior, la borramos para no acumular archivos.
+    func saveImageLocally(image: UIImage, replacing oldFilename: String? = nil, completion: @escaping (String?) -> Void) {
+        if let old = oldFilename, !old.isEmpty {
             ImageStorageManager.shared.deleteImage(named: old)
         }
         completion(ImageStorageManager.shared.saveImage(image))
@@ -94,13 +94,13 @@ class ClientsViewModel: ObservableObject {
             data["stamps"] = savedClient.stampCount
             data["createdAt"] = Date().millisecondsSince1970 // Android lo usa
             clientsCollection.document(savedClient.id!).setData(data)
-            print("Client successfully saved to Firestore!")
+            print("Clienta guardada en Firestore")
             
             // Programamos el cumpleaños con el ID ya asignado
             NotificationManager.shared.scheduleBirthdayNotification(for: savedClient)
             
         } catch {
-            print("Error saving client: \(error.localizedDescription)")
+            print("Error al guardar la clienta: \(error.localizedDescription)")
         }
     }
     
@@ -108,13 +108,13 @@ class ClientsViewModel: ObservableObject {
         guard let clientId = client.id else { return }
         do {
             try clientsCollection.document(clientId).updateModelFields(from: client, fields: Client.firestoreFields)
-            print("Client successfully updated!")
+            print("Clienta actualizada")
             
-            // NEW: Actualizamos la notificación por si cambió de fecha de cumpleaños
+            // Actualizamos la notificación por si cambió de fecha de cumpleaños
             NotificationManager.shared.scheduleBirthdayNotification(for: client)
             
         } catch {
-            print("Error updating client: \(error.localizedDescription)")
+            print("Error al actualizar la clienta: \(error.localizedDescription)")
         }
     }
     
@@ -123,13 +123,14 @@ class ClientsViewModel: ObservableObject {
             let client = clients[index]
             guard let clientId = client.id else { continue }
             
-            // NEW: Cancelamos la alerta de cumpleaños al borrar a la clienta
+            // Cancelamos la alerta de cumpleaños al borrar a la clienta
             NotificationManager.shared.cancelBirthdayNotification(id: clientId)
 
-            // Borramos también su foto del almacenamiento local (si no es una URL antigua)
-            if let imageUrl = client.imageUrl, !imageUrl.isEmpty, !imageUrl.hasPrefix("http") {
-                ImageStorageManager.shared.deleteImage(named: imageUrl)
+            // Borramos también su foto de perfil y su historial de fotos del teléfono
+            if let filename = client.photoFilename, !filename.isEmpty {
+                ImageStorageManager.shared.deleteImage(named: filename)
             }
+            ClientPhotoHistory.deleteAll(clientId: clientId)
 
             clientsCollection.document(clientId).delete()
         }

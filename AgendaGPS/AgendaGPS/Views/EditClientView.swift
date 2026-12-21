@@ -11,11 +11,11 @@ struct EditClientView: View {
     @State private var email: String
     @State private var notes: String
     
-    // NEW: Birthday variables
+    // Cumpleaños
     @State private var includeBirthday: Bool
     @State private var birthday: Date
     
-    @State private var existingImageUrl: String?
+    @State private var existingFilename: String?
     @State private var selectedItem: PhotosPickerItem? = nil
     @State private var selectedImage: UIImage? = nil
     @State private var isUploading = false
@@ -27,9 +27,9 @@ struct EditClientView: View {
         _phoneNumber = State(initialValue: client.phoneNumber)
         _email = State(initialValue: client.email ?? "")
         _notes = State(initialValue: client.notes ?? "")
-        _existingImageUrl = State(initialValue: client.imageUrl)
+        _existingFilename = State(initialValue: client.photoFilename)
         
-        // NEW: Load existing birthday
+        // Cargamos el cumpleaños guardado
         _includeBirthday = State(initialValue: client.birthday != nil)
         _birthday = State(initialValue: client.birthday ?? Date())
     }
@@ -43,8 +43,8 @@ struct EditClientView: View {
                         PhotosPicker(selection: $selectedItem, matching: .images, photoLibrary: .shared()) {
                             if let selectedImage {
                                 Image(uiImage: selectedImage).resizable().scaledToFill().frame(width: 100, height: 100).clipShape(Circle())
-                            } else if let imageUrl = existingImageUrl, !imageUrl.isEmpty {
-                                ClientImageView(imageUrl: imageUrl, size: 100)
+                            } else if let filename = existingFilename, !filename.isEmpty {
+                                ClientImageView(filename: filename, size: 100)
                             } else {
                                 VStack {
                                     Image(systemName: "camera.circle.fill").resizable().frame(width: 80, height: 80).foregroundColor(Theme.primaryPink)
@@ -62,52 +62,52 @@ struct EditClientView: View {
                     .padding(.vertical, 8)
                 }
                 
-                Section(header: Text("Personal Information")) {
-                    TextField("Full Name", text: $name)
-                    TextField("Phone", text: $phoneNumber).keyboardType(.phonePad)
-                    TextField("Email (Optional)", text: $email).keyboardType(.emailAddress).autocapitalization(.none)
+                Section(header: Text("Información personal")) {
+                    TextField("Nombre completo", text: $name)
+                    TextField("Teléfono", text: $phoneNumber).keyboardType(.phonePad)
+                    TextField("Correo (opcional)", text: $email).keyboardType(.emailAddress).autocapitalization(.none)
                 }
                 
-                // --- NEW: BIRTHDAY SECTION ---
-                Section(header: Text("Birthday")) {
-                    Toggle("Add Birthday", isOn: $includeBirthday)
+                // --- SECCIÓN DE CUMPLEAÑOS ---
+                Section(header: Text("Cumpleaños")) {
+                    Toggle("Agregar cumpleaños", isOn: $includeBirthday)
                     if includeBirthday {
-                        DatePicker("Date", selection: $birthday, displayedComponents: .date)
+                        DatePicker("Fecha", selection: $birthday, displayedComponents: .date)
                     }
                 }
                 
-                Section(header: Text("Additional Notes")) {
+                Section(header: Text("Notas adicionales")) {
                     TextEditor(text: $notes).frame(height: 100)
                 }
             }
             .scrollContentBackground(.hidden)
             .background(GirlyBackground())
-            .navigationTitle("Edit Client")
+            .navigationTitle("Editar clienta")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel") { dismiss() }.disabled(isUploading)
+                    Button("Cancelar") { dismiss() }.disabled(isUploading)
                 }
                 
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(isUploading ? "Uploading..." : "Save") {
+                    Button(isUploading ? "Guardando..." : "Guardar") {
                         isUploading = true
                         var updatedClient = client
                         updatedClient.name = name
                         updatedClient.phoneNumber = phoneNumber
                         updatedClient.email = email.isEmpty ? nil : email
                         updatedClient.notes = notes.isEmpty ? nil : notes
-                        updatedClient.birthday = includeBirthday ? birthday : nil // Update birthday
+                        updatedClient.birthday = includeBirthday ? birthday : nil // Actualizamos el cumpleaños
                         
                         if let image = selectedImage {
-                            viewModel.saveImageLocally(image: image, replacing: existingImageUrl) { savedFilename in
-                                updatedClient.imageUrl = savedFilename
+                            viewModel.saveImageLocally(image: image, replacing: existingFilename) { savedFilename in
+                                updatedClient.photoFilename = savedFilename
                                 viewModel.updateClient(client: updatedClient)
                                 isUploading = false
                                 dismiss()
                             }
                         } else {
-                            updatedClient.imageUrl = existingImageUrl
+                            updatedClient.photoFilename = existingFilename
                             viewModel.updateClient(client: updatedClient)
                             isUploading = false
                             dismiss()

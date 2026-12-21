@@ -213,6 +213,6 @@ struct ProfileRow: View {
 #Preview {
     ProfileView()
         .environmentObject(AuthViewModel())
-        .environmentObject(ClientsViewModel())
-        .environmentObject(AppointmentsViewModel())
+        .environmentObject(ClientsViewModel(userId: "preview"))
+        .environmentObject(AppointmentsViewModel(userId: "preview"))
 }

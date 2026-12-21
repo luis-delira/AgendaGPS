@@ -11,10 +11,17 @@ class ClientsViewModel: ObservableObject {
         Firestore.firestore()
     }
     
+    // users/{uid}/clients: la misma colección que usa la app de Android
+    private let userId: String
+    private var clientsCollection: CollectionReference {
+        db.userDocument(userId).collection("clients")
+    }
+    
     // Listener en tiempo real. Se guarda para no duplicarlo y poder quitarlo.
     private var listener: ListenerRegistration?
 
-    init() {
+    init(userId: String) {
+        self.userId = userId
         fetchClients()
     }
 
@@ -26,7 +33,7 @@ class ClientsViewModel: ObservableObject {
         // Si ya estamos escuchando, no agregamos otro listener
         guard listener == nil else { return }
 
-        listener = db.collection("clients").addSnapshotListener { [weak self] querySnapshot, error in
+        listener = clientsCollection.addSnapshotListener { [weak self] querySnapshot, error in
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.isLoading = false
@@ -42,7 +49,15 @@ class ClientsViewModel: ObservableObject {
                 }
                 
                 self.clients = documents.compactMap { document -> Client? in
-                    try? document.data(as: Client.self)
+                    do {
+                        var client = try document.data(as: Client.self)
+                        client.id = document.documentID
+                        return client
+                    } catch {
+                        // Antes se descartaban en silencio; ahora queda registro
+                        print("Clienta \(document.documentID) con formato no válido: \(error)")
+                        return nil
+                    }
                 }
             }
         }
@@ -50,7 +65,7 @@ class ClientsViewModel: ObservableObject {
     
     // --- ALMACENAMIENTO LOCAL DE IMÁGENES ---
     // Guarda la foto en el dispositivo y devuelve el nombre del archivo,
-    // que se almacena en el campo imageUrl de Firestore.
+    // que se almacena en el campo iosLocalImage de Firestore.
     // Si la clienta tenía una foto local anterior, la borramos para no acumular archivos.
     func saveImageLocally(image: UIImage, replacing oldImageUrl: String? = nil, completion: @escaping (String?) -> Void) {
         if let old = oldImageUrl, !old.isEmpty, !old.hasPrefix("http") {
@@ -65,18 +80,23 @@ class ClientsViewModel: ObservableObject {
     func setLoyaltyStamps(for client: Client, stamps: Int) {
         guard let clientId = client.id else { return }
         let clamped = min(max(stamps, 0), Client.maxLoyaltyStamps)
-        db.collection("clients").document(clientId).updateData(["loyaltyStamps": clamped])
+        clientsCollection.document(clientId).updateData(["stamps": clamped])
     }
 
     // --- FIRESTORE CRUD ---
     func addClient(client: Client) {
         do {
-            let ref = try db.collection("clients").addDocument(from: client)
+            // ID numérico, como los que crea Android
+            var savedClient = client
+            savedClient.id = FirestoreIDs.newNumericId(excluding: Set(clients.compactMap(\.id)))
+            
+            var data = try Firestore.Encoder().encode(savedClient)
+            data["stamps"] = savedClient.stampCount
+            data["createdAt"] = Date().millisecondsSince1970 // Android lo usa
+            clientsCollection.document(savedClient.id!).setData(data)
             print("Client successfully saved to Firestore!")
             
-            // NEW: Agregamos el ID generado y programamos el cumpleaños
-            var savedClient = client
-            savedClient.id = ref.documentID
+            // Programamos el cumpleaños con el ID ya asignado
             NotificationManager.shared.scheduleBirthdayNotification(for: savedClient)
             
         } catch {
@@ -87,29 +107,14 @@ class ClientsViewModel: ObservableObject {
     func updateClient(client: Client) {
         guard let clientId = client.id else { return }
         do {
-            try db.collection("clients").document(clientId).setData(from: client)
+            try clientsCollection.document(clientId).updateModelFields(from: client, fields: Client.firestoreFields)
             print("Client successfully updated!")
-            
-            updateClientNameInAppointments(clientId: clientId, newName: client.name)
             
             // NEW: Actualizamos la notificación por si cambió de fecha de cumpleaños
             NotificationManager.shared.scheduleBirthdayNotification(for: client)
             
         } catch {
             print("Error updating client: \(error.localizedDescription)")
-        }
-    }
-    
-    private func updateClientNameInAppointments(clientId: String, newName: String) {
-        db.collection("appointments").whereField("clientId", isEqualTo: clientId).getDocuments { querySnapshot, error in
-            guard let documents = querySnapshot?.documents, !documents.isEmpty else { return }
-            let batch = self.db.batch()
-            
-            for document in documents {
-                let docRef = self.db.collection("appointments").document(document.documentID)
-                batch.updateData(["clientName": newName], forDocument: docRef)
-            }
-            batch.commit()
         }
     }
     
@@ -126,7 +131,7 @@ class ClientsViewModel: ObservableObject {
                 ImageStorageManager.shared.deleteImage(named: imageUrl)
             }
 
-            db.collection("clients").document(clientId).delete()
+            clientsCollection.document(clientId).delete()
         }
     }
 }

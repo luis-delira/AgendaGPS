@@ -114,6 +114,10 @@ struct EditAppointmentView: View {
                         updatedAppointment.serviceName = serviceName
                         updatedAppointment.price = price ?? 0.0
                         updatedAppointment.date = date
+                        // Si la cita tiene hora de fin (Android), conservamos su duración
+                        if let end = appointment.endDate {
+                            updatedAppointment.endDate = date.addingTimeInterval(end.timeIntervalSince(appointment.date))
+                        }
                         updatedAppointment.notes = notes.isEmpty ? nil : notes
                         
                         viewModel.updateAppointment(appointment: updatedAppointment)

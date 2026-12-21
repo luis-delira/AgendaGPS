@@ -188,6 +188,6 @@ struct CustomCalendarView: UIViewRepresentable {
 
 #Preview {
     AppointmentsView()
-        .environmentObject(AppointmentsViewModel())
-        .environmentObject(ClientsViewModel())
+        .environmentObject(AppointmentsViewModel(userId: "preview"))
+        .environmentObject(ClientsViewModel(userId: "preview"))
 }

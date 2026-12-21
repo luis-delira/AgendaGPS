@@ -125,5 +125,5 @@ struct ClientsView: View {
 
 #Preview {
     ClientsView()
-        .environmentObject(ClientsViewModel())
+        .environmentObject(ClientsViewModel(userId: "preview"))
 }

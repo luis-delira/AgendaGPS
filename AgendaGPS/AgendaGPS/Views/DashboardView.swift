@@ -187,5 +187,5 @@ struct TarjetaCita: View {
 #Preview {
     DashboardView()
         .environmentObject(AuthViewModel())
-        .environmentObject(AppointmentsViewModel())
+        .environmentObject(AppointmentsViewModel(userId: "preview"))
 }

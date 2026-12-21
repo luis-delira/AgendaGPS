@@ -1,4 +1,5 @@
 import SwiftUI
+import FirebaseAuth
 
 struct RootView: View {
     @StateObject private var authViewModel = AuthViewModel()
@@ -10,8 +11,10 @@ struct RootView: View {
     
     var body: some View {
         Group {
-            if authViewModel.userSession != nil {
-                MainTabView()
+            if let user = authViewModel.userSession {
+                // .id: si cambia la cuenta, se crean ViewModels nuevos para ese usuario
+                MainTabView(userId: user.uid)
+                    .id(user.uid)
             } else {
                 LoginView()
             }

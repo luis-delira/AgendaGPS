@@ -3,8 +3,14 @@ import SwiftUI
 struct MainTabView: View {
     // ViewModels compartidos por todas las pestañas: un solo listener de Firestore
     // por colección. Al cerrar sesión esta vista desaparece y los listeners se quitan.
-    @StateObject private var appointmentsViewModel = AppointmentsViewModel()
-    @StateObject private var clientsViewModel = ClientsViewModel()
+    @StateObject private var appointmentsViewModel: AppointmentsViewModel
+    @StateObject private var clientsViewModel: ClientsViewModel
+
+    // userId: uid de Firebase Auth. Los datos se leen de users/{uid}, igual que en Android.
+    init(userId: String) {
+        _appointmentsViewModel = StateObject(wrappedValue: AppointmentsViewModel(userId: userId))
+        _clientsViewModel = StateObject(wrappedValue: ClientsViewModel(userId: userId))
+    }
 
     var body: some View {
         TabView {
@@ -37,10 +43,14 @@ struct MainTabView: View {
         }
         .environmentObject(appointmentsViewModel)
         .environmentObject(clientsViewModel)
+        // Android no guarda el nombre de la clienta en la cita: lo completamos aquí
+        .onReceive(clientsViewModel.$clients) { clients in
+            appointmentsViewModel.updateClients(clients)
+        }
     }
 }
 
 #Preview {
-    MainTabView()
+    MainTabView(userId: "preview")
         .environmentObject(AuthViewModel())
 }

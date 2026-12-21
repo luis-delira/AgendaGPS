@@ -60,10 +60,20 @@ struct ClientImageView: View {
             if let imageUrl, !imageUrl.isEmpty {
                 if imageUrl.hasPrefix("http"), let url = URL(string: imageUrl) {
                     // Compatibilidad: imágenes antiguas subidas a Hostinger
-                    AsyncImage(url: url) { image in
-                        image.resizable().scaledToFill()
-                    } placeholder: {
-                        ProgressView()
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image.resizable().scaledToFill()
+                        case .failure(let error):
+                            // Si falla la descarga mostramos el placeholder en vez de
+                            // dejar el indicador de carga girando para siempre
+                            placeholder
+                                .onAppear {
+                                    print("No se pudo cargar la imagen \(url.absoluteString): \(error.localizedDescription)")
+                                }
+                        default:
+                            ProgressView()
+                        }
                     }
                 } else if let uiImage = ImageStorageManager.shared.loadImage(named: imageUrl) {
                     Image(uiImage: uiImage)

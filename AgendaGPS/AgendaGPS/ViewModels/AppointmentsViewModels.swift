@@ -4,18 +4,49 @@ import FirebaseFirestore
 import UIKit // Importante para usar UIApplication y abrir WhatsApp
 
 class AppointmentsViewModel: ObservableObject {
-    @Published var appointments: [Appointment] = []
+    // Citas con el nombre y teléfono de la clienta ya completados
+    @Published private(set) var appointments: [Appointment] = []
     @Published var isLoading: Bool = true
+    
+    // Citas tal como llegan de Firestore (Android no guarda el nombre de la clienta)
+    private var storedAppointments: [Appointment] = []
+    private var clientsById: [String: Client] = [:]
     
     private var db: Firestore {
         Firestore.firestore()
     }
     
+    // users/{uid}/appointments: la misma colección que usa la app de Android
+    private let userId: String
+    private var appointmentsCollection: CollectionReference {
+        db.userDocument(userId).collection("appointments")
+    }
+    
     // Listener en tiempo real. Se guarda para no duplicarlo y poder quitarlo.
     private var listener: ListenerRegistration?
 
-    init() {
+    init(userId: String) {
+        self.userId = userId
         fetchAppointments()
+    }
+    
+    /// Recibe la lista de clientas para completar nombre y teléfono en cada cita
+    func updateClients(_ clients: [Client]) {
+        clientsById = Dictionary(clients.compactMap { c in c.id.map { ($0, c) } }, uniquingKeysWith: { a, _ in a })
+        rebuildAppointments()
+    }
+    
+    private func rebuildAppointments() {
+        appointments = storedAppointments.map { appointment in
+            var enriched = appointment
+            if let client = clientsById[appointment.clientId] {
+                enriched.clientName = client.name
+                enriched.clientPhone = client.phoneNumber
+            } else if enriched.clientName.isEmpty {
+                enriched.clientName = "Clienta"
+            }
+            return enriched
+        }
     }
 
     deinit {
@@ -26,7 +57,7 @@ class AppointmentsViewModel: ObservableObject {
         // Si ya estamos escuchando, no agregamos otro listener
         guard listener == nil else { return }
 
-        listener = db.collection("appointments")
+        listener = appointmentsCollection
             .order(by: "date")
             .addSnapshotListener { [weak self] querySnapshot, error in
 
@@ -44,9 +75,18 @@ class AppointmentsViewModel: ObservableObject {
                     return
                 }
                 
-                self.appointments = documents.compactMap { document -> Appointment? in
-                    try? document.data(as: Appointment.self)
+                self.storedAppointments = documents.compactMap { document -> Appointment? in
+                    do {
+                        var appointment = try document.data(as: Appointment.self)
+                        appointment.id = document.documentID
+                        return appointment
+                    } catch {
+                        // Antes se descartaban en silencio; ahora queda registro
+                        print("Cita \(document.documentID) con formato no válido: \(error)")
+                        return nil
+                    }
                 }
+                self.rebuildAppointments()
             }
         }
     }
@@ -55,11 +95,15 @@ class AppointmentsViewModel: ObservableObject {
     // para poder cancelarlos después al editarla o borrarla.
     func addAppointment(appointment: Appointment, avisar24h: Bool, avisar30m: Bool) {
         do {
-            let ref = try db.collection("appointments").addDocument(from: appointment)
+            // ID numérico, como los que crea Android
+            var savedAppointment = appointment
+            savedAppointment.id = FirestoreIDs.newNumericId(excluding: Set(storedAppointments.compactMap(\.id)))
+            
+            var data = try Firestore.Encoder().encode(savedAppointment)
+            data["status"] = "Scheduled" // Valor por defecto de Android
+            appointmentsCollection.document(savedAppointment.id!).setData(data)
             print("Appointment successfully saved!")
 
-            var savedAppointment = appointment
-            savedAppointment.id = ref.documentID
             NotificationManager.shared.programarNotificacion(para: savedAppointment, avisar24h: avisar24h, avisar30m: avisar30m)
         } catch {
             print("Error saving appointment: \(error.localizedDescription)")
@@ -69,7 +113,7 @@ class AppointmentsViewModel: ObservableObject {
     func updateAppointment(appointment: Appointment) {
         guard let appointmentId = appointment.id else { return }
         do {
-            try db.collection("appointments").document(appointmentId).setData(from: appointment)
+            try appointmentsCollection.document(appointmentId).updateModelFields(from: appointment, fields: Appointment.firestoreFields)
             print("Appointment successfully updated!")
         } catch {
             print("Error updating appointment: \(error.localizedDescription)")
@@ -87,7 +131,7 @@ class AppointmentsViewModel: ObservableObject {
         // Cancelamos sus recordatorios para que no suenen después de borrarla
         NotificationManager.shared.cancelarNotificacion(id: id)
 
-        db.collection("appointments").document(id).delete { error in
+        appointmentsCollection.document(id).delete { error in
             if let error = error {
                 print("Error deleting appointment: \(error.localizedDescription)")
             }

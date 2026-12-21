@@ -3,7 +3,7 @@ import SwiftUI
 struct EditAppointmentView: View {
     @Environment(\.dismiss) var dismiss
     @ObservedObject var viewModel: AppointmentsViewModel
-    @StateObject private var clientsViewModel = ClientsViewModel()
+    @EnvironmentObject var clientsViewModel: ClientsViewModel
     
     var appointment: Appointment
     
@@ -26,8 +26,9 @@ struct EditAppointmentView: View {
         _price = State(initialValue: appointment.price)
         _date = State(initialValue: appointment.date)
         _notes = State(initialValue: appointment.notes ?? "")
-        _avisar24h = State(initialValue: true)
-        _avisar30m = State(initialValue: true)
+        // Se ajustan en .task según los recordatorios que realmente están programados
+        _avisar24h = State(initialValue: false)
+        _avisar30m = State(initialValue: false)
     }
     
     var body: some View {
@@ -89,6 +90,13 @@ struct EditAppointmentView: View {
             .scrollContentBackground(.hidden)
             .background(GirlyBackground())
             .navigationTitle("Detalles Cita")
+            .task {
+                // Mostramos el estado real de los recordatorios de esta cita
+                guard let id = appointment.id else { return }
+                let pendientes = await NotificationManager.shared.recordatoriosPendientes(id: id)
+                avisar24h = pendientes.avisar24h
+                avisar30m = pendientes.avisar30m
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {

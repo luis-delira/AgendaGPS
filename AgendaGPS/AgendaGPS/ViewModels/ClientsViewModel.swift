@@ -11,13 +11,24 @@ class ClientsViewModel: ObservableObject {
         Firestore.firestore()
     }
     
+    // Listener en tiempo real. Se guarda para no duplicarlo y poder quitarlo.
+    private var listener: ListenerRegistration?
+
     init() {
         fetchClients()
     }
-    
+
+    deinit {
+        listener?.remove()
+    }
+
     func fetchClients() {
-        db.collection("clients").addSnapshotListener { querySnapshot, error in
+        // Si ya estamos escuchando, no agregamos otro listener
+        guard listener == nil else { return }
+
+        listener = db.collection("clients").addSnapshotListener { [weak self] querySnapshot, error in
             DispatchQueue.main.async {
+                guard let self else { return }
                 self.isLoading = false
                 
                 if let error = error {

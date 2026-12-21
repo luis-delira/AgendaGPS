@@ -8,8 +8,8 @@ struct ProfileView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
 
     // Para mostrar las estadísticas del negocio
-    @StateObject private var clientsViewModel = ClientsViewModel()
-    @StateObject private var appointmentsViewModel = AppointmentsViewModel()
+    @EnvironmentObject var clientsViewModel: ClientsViewModel
+    @EnvironmentObject var appointmentsViewModel: AppointmentsViewModel
 
     @State private var selectedItem: PhotosPickerItem? = nil
     @State private var showingNameEditor = false
@@ -213,4 +213,6 @@ struct ProfileRow: View {
 #Preview {
     ProfileView()
         .environmentObject(AuthViewModel())
+        .environmentObject(ClientsViewModel())
+        .environmentObject(AppointmentsViewModel())
 }

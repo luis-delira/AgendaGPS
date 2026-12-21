@@ -3,7 +3,7 @@ import SwiftUI
 struct AddAppointmentView: View {
     @Environment(\.dismiss) var dismiss
     @ObservedObject var viewModel: AppointmentsViewModel
-    @StateObject private var clientsViewModel = ClientsViewModel()
+    @EnvironmentObject var clientsViewModel: ClientsViewModel
     
     @State private var selectedClientId = ""
     @State private var serviceName = ""
@@ -77,11 +77,9 @@ struct AddAppointmentView: View {
                             notes: notes.isEmpty ? nil : notes
                         )
                         
-                        viewModel.addAppointment(appointment: newAppointment)
-                        
-                        // PROGRAMAMOS LA ALERTA
-                        NotificationManager.shared.programarNotificacion(para: newAppointment, avisar24h: avisar24h, avisar30m: avisar30m)
-                        
+                        // Guarda la cita y programa sus alertas con el ID real del documento
+                        viewModel.addAppointment(appointment: newAppointment, avisar24h: avisar24h, avisar30m: avisar30m)
+
                         dismiss()
                     }
                     .disabled(selectedClientId.isEmpty || serviceName.isEmpty || price == nil)

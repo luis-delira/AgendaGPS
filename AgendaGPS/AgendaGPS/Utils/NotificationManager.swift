@@ -20,7 +20,12 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
     }
     
     func programarNotificacion(para appointment: Appointment, avisar24h: Bool = true, avisar30m: Bool = true) {
-        if let id = appointment.id { cancelarNotificacion(id: id) }
+        // Sin el ID del documento no podríamos cancelar las alertas después
+        guard let id = appointment.id else {
+            print("No se programaron recordatorios: la cita no tiene ID")
+            return
+        }
+        cancelarNotificacion(id: id)
         
         let formatter = DateFormatter()
         formatter.timeStyle = .short
@@ -35,7 +40,7 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
                 content24h.sound = .default
                 let dateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: tiempo24h)
                 let trigger = UNCalendarNotificationTrigger(dateMatching: dateComponents, repeats: false)
-                let request = UNNotificationRequest(identifier: "\(appointment.id ?? UUID().uuidString)-24h", content: content24h, trigger: trigger)
+                let request = UNNotificationRequest(identifier: "\(id)-24h", content: content24h, trigger: trigger)
                 UNUserNotificationCenter.current().add(request)
             }
         }
@@ -44,17 +49,23 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
             let tiempo30m = appointment.date.addingTimeInterval(-30 * 60)
             if tiempo30m > Date() {
                 let content30m = UNMutableNotificationContent()
-                content30m.title = "Cinta en seguida: \(appointment.clientName)"
-                content30m.body = "Tienes un servicio de  \(appointment.serviceName) a las \(horaStr)."
+                content30m.title = "Cita en seguida: \(appointment.clientName)"
+                content30m.body = "Tienes un servicio de \(appointment.serviceName) a las \(horaStr)."
                 content30m.sound = .default
                 let dateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: tiempo30m)
                 let trigger = UNCalendarNotificationTrigger(dateMatching: dateComponents, repeats: false)
-                let request = UNNotificationRequest(identifier: "\(appointment.id ?? UUID().uuidString)-30m", content: content30m, trigger: trigger)
+                let request = UNNotificationRequest(identifier: "\(id)-30m", content: content30m, trigger: trigger)
                 UNUserNotificationCenter.current().add(request)
             }
         }
         
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.fetchPendingNotifications() }
+    }
+    
+    // Indica qué recordatorios (24 h / 30 min) siguen pendientes para una cita
+    func recordatoriosPendientes(id: String) async -> (avisar24h: Bool, avisar30m: Bool) {
+        let ids = Set(await UNUserNotificationCenter.current().pendingNotificationRequests().map(\.identifier))
+        return (ids.contains("\(id)-24h"), ids.contains("\(id)-30m"))
     }
     
     func cancelarNotificacion(id: String) {

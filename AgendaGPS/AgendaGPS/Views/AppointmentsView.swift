@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 struct AppointmentsView: View {
-    @StateObject private var viewModel = AppointmentsViewModel()
+    @EnvironmentObject var viewModel: AppointmentsViewModel
     @State private var showingAddAppointment = false
     @State private var appointmentToEdit: Appointment?
     
@@ -116,9 +116,6 @@ struct AppointmentsView: View {
             .sheet(item: $appointmentToEdit) { appointment in
                 EditAppointmentView(viewModel: viewModel, appointment: appointment)
             }
-            .onAppear {
-                viewModel.fetchAppointments()
-            }
         }
     }
 }
@@ -191,4 +188,6 @@ struct CustomCalendarView: UIViewRepresentable {
 
 #Preview {
     AppointmentsView()
+        .environmentObject(AppointmentsViewModel())
+        .environmentObject(ClientsViewModel())
 }

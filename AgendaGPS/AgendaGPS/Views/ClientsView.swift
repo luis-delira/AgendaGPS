@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ClientsView: View {
-    @StateObject private var viewModel = ClientsViewModel()
+    @EnvironmentObject var viewModel: ClientsViewModel
     @State private var showingAddClient = false
     @State private var loyaltyClient: Client? // Clienta cuya tarjeta de fidelidad se muestra
 
@@ -119,13 +119,11 @@ struct ClientsView: View {
             .sheet(item: $loyaltyClient) { client in
                 LoyaltyCardView(viewModel: viewModel, client: client)
             }
-            .onAppear {
-                viewModel.fetchClients()
-            }
         }
     }
 }
 
 #Preview {
     ClientsView()
+        .environmentObject(ClientsViewModel())
 }

@@ -11,16 +11,27 @@ class AppointmentsViewModel: ObservableObject {
         Firestore.firestore()
     }
     
+    // Listener en tiempo real. Se guarda para no duplicarlo y poder quitarlo.
+    private var listener: ListenerRegistration?
+
     init() {
         fetchAppointments()
     }
-    
+
+    deinit {
+        listener?.remove()
+    }
+
     func fetchAppointments() {
-        db.collection("appointments")
+        // Si ya estamos escuchando, no agregamos otro listener
+        guard listener == nil else { return }
+
+        listener = db.collection("appointments")
             .order(by: "date")
-            .addSnapshotListener { querySnapshot, error in
-            
+            .addSnapshotListener { [weak self] querySnapshot, error in
+
             DispatchQueue.main.async {
+                guard let self else { return }
                 self.isLoading = false
                 
                 if let error = error {
@@ -40,10 +51,16 @@ class AppointmentsViewModel: ObservableObject {
         }
     }
     
-    func addAppointment(appointment: Appointment) {
+    // Guarda la cita y programa sus recordatorios con el ID real del documento,
+    // para poder cancelarlos después al editarla o borrarla.
+    func addAppointment(appointment: Appointment, avisar24h: Bool, avisar30m: Bool) {
         do {
-            let _ = try db.collection("appointments").addDocument(from: appointment)
+            let ref = try db.collection("appointments").addDocument(from: appointment)
             print("Appointment successfully saved!")
+
+            var savedAppointment = appointment
+            savedAppointment.id = ref.documentID
+            NotificationManager.shared.programarNotificacion(para: savedAppointment, avisar24h: avisar24h, avisar30m: avisar30m)
         } catch {
             print("Error saving appointment: \(error.localizedDescription)")
         }
@@ -61,18 +78,15 @@ class AppointmentsViewModel: ObservableObject {
     
     func deleteAppointment(at offsets: IndexSet) {
         for index in offsets {
-            let appointment = appointments[index]
-            guard let appointmentId = appointment.id else { continue }
-            
-            db.collection("appointments").document(appointmentId).delete { error in
-                if let error = error {
-                    print("Error deleting appointment: \(error.localizedDescription)")
-                }
-            }
+            guard let appointmentId = appointments[index].id else { continue }
+            deleteAppointmentById(id: appointmentId)
         }
     }
-    
+
     func deleteAppointmentById(id: String) {
+        // Cancelamos sus recordatorios para que no suenen después de borrarla
+        NotificationManager.shared.cancelarNotificacion(id: id)
+
         db.collection("appointments").document(id).delete { error in
             if let error = error {
                 print("Error deleting appointment: \(error.localizedDescription)")

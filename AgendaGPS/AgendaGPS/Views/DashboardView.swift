@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct DashboardView: View {
-    @StateObject private var viewModel = AppointmentsViewModel()
+    @EnvironmentObject var viewModel: AppointmentsViewModel
 
     // Recibimos el ViewModel compartido desde el RootView para poder cerrar sesión
     @EnvironmentObject var authViewModel: AuthViewModel
@@ -113,9 +113,6 @@ struct DashboardView: View {
                     }
                 }
             }
-            .onAppear {
-                viewModel.fetchAppointments()
-            }
         }
     }
 }
@@ -190,4 +187,5 @@ struct TarjetaCita: View {
 #Preview {
     DashboardView()
         .environmentObject(AuthViewModel())
+        .environmentObject(AppointmentsViewModel())
 }

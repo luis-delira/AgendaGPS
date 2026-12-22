@@ -100,7 +100,7 @@ class AppointmentsViewModel: ObservableObject {
             savedAppointment.id = FirestoreIDs.newNumericId(excluding: Set(storedAppointments.compactMap(\.id)))
             
             var data = try Firestore.Encoder().encode(savedAppointment)
-            data["status"] = "Scheduled" // Valor por defecto de Android
+            data["status"] = Appointment.scheduledStatus // Valor por defecto de Android
             appointmentsCollection.document(savedAppointment.id!).setData(data)
             print("Cita guardada")
 
@@ -117,6 +117,19 @@ class AppointmentsViewModel: ObservableObject {
             print("Cita actualizada")
         } catch {
             print("Error al actualizar la cita: \(error.localizedDescription)")
+        }
+    }
+    
+    // Marca la cita como finalizada (o la vuelve a dejar pendiente)
+    func setCompleted(_ completed: Bool, appointmentId: String) {
+        let status = completed ? Appointment.completedStatus : Appointment.scheduledStatus
+        appointmentsCollection.document(appointmentId).updateData(["status": status]) { error in
+            if let error {
+                print("Error al cambiar el estado de la cita: \(error.localizedDescription)")
+            }
+        }
+        if completed {
+            NotificationManager.shared.cancelarNotificacion(id: appointmentId)
         }
     }
     
@@ -138,35 +151,9 @@ class AppointmentsViewModel: ObservableObject {
         }
     }
     
-    // NUEVA FUNCIÓN: Enviar WhatsApp
+    // Abre WhatsApp con un recordatorio de la cita para la clienta
     func enviarWhatsApp(appointment: Appointment) {
-        // 1. Obtenemos el teléfono (si no tiene, usamos vacío)
-        let telefonoBase = appointment.clientPhone ?? ""
-        
-        // 2. Limpiamos el número por si tiene espacios, guiones o paréntesis
-        let telefonoLimpio = telefonoBase
-            .replacingOccurrences(of: " ", with: "")
-            .replacingOccurrences(of: "-", with: "")
-            .replacingOccurrences(of: "(", with: "")
-            .replacingOccurrences(of: ")", with: "")
-        
-        // 3. Formateamos la fecha para que sea legible (Ej: "15 de Ago, 10:00")
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        formatter.locale = Locale(identifier: "es_MX") // Forzamos el idioma español
-        let fechaLegible = formatter.string(from: appointment.date)
-        
-        // 4. Creamos el mensaje personalizado
-        let mensaje = "Hola \(appointment.clientName), te recordamos tu cita de \(appointment.serviceName) para el día \(fechaLegible). ¡Te esperamos!"
-        
-        // 5. Construimos la URL
-        let urlString = "https://wa.me/\(telefonoLimpio)?text=\(mensaje.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")"
-        
-        // 6. Abrimos la app de WhatsApp
-        if let url = URL(string: urlString) {
-            UIApplication.shared.open(url)
-        }
+        WhatsApp.send(WhatsApp.appointmentReminderMessage(for: appointment), to: appointment.clientPhone)
     }
 }
 

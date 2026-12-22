@@ -1,0 +1,54 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Regla para la colección de usuarios y sus subcolecciones (clients y appointments)
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+      
+      match /clients/{clientId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+      
+      match /appointments/{appointmentId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+
+    // --- Encuestas de satisfacción (app de iOS y página web) ---
+
+    function esCalificacion(n) {
+      return n is int && n >= 1 && n <= 5;
+    }
+
+    function respuestasValidas(r) {
+      return r.keys().hasAll(['general', 'atencion', 'resultado', 'recomienda'])
+        && r.keys().hasOnly(['general', 'atencion', 'resultado', 'recomienda', 'comentario'])
+        && esCalificacion(r.general)
+        && esCalificacion(r.atencion)
+        && esCalificacion(r.resultado)
+        && r.recomienda is bool
+        && (!('comentario' in r) || (r.comentario is string && r.comentario.size() <= 500));
+    }
+
+    match /surveys/{token} {
+      // La clienta abre su encuesta con el token del enlace; no puede listar las demás
+      allow get: if true;
+
+      // Solo la dueña del salón ve, crea o borra sus encuestas
+      allow list, delete: if request.auth != null
+        && resource.data.ownerId == request.auth.uid;
+      allow create: if request.auth != null
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.keys().hasOnly(['ownerId', 'firstName', 'serviceName', 'status', 'createdAt']);
+
+      // Se responde una sola vez, y sin cambiar nada más
+      allow update: if resource.data.status == 'pending'
+        && request.resource.data.status == 'answered'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'answers', 'answeredAt'])
+        && request.resource.data.answeredAt == request.time
+        && respuestasValidas(request.resource.data.answers);
+    }
+  }
+}

@@ -72,6 +72,11 @@ struct AppointmentsView: View {
                                                 HStack {
                                                     Image(systemName: "clock")
                                                     Text(appointment.date, style: .time)
+                                                    if appointment.isCompleted {
+                                                        Spacer()
+                                                        Label("Finalizada", systemImage: "checkmark.seal.fill")
+                                                            .foregroundColor(Theme.deepRose)
+                                                    }
                                                 }
                                                 .font(.caption)
                                                 .foregroundColor(Theme.primaryPink)
@@ -190,4 +195,5 @@ struct CustomCalendarView: UIViewRepresentable {
     AppointmentsView()
         .environmentObject(AppointmentsViewModel(userId: "preview"))
         .environmentObject(ClientsViewModel(userId: "preview"))
+        .environmentObject(SurveysViewModel(userId: "preview"))
 }

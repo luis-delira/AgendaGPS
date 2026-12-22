@@ -13,6 +13,8 @@ struct Appointment: Identifiable, Codable {
     var date: Date
     var endDate: Date? = nil    // Hora de fin (la usa Android)
     var notes: String?
+    var status: String? = nil   // Scheduled, Completed o Cancelled (valores de Android)
+    var surveyId: String? = nil // Encuesta de satisfacción de esta cita (solo iOS)
 
     // Nombres de los campos en Firestore (formato de Android)
     enum CodingKeys: String, CodingKey, CaseIterable {
@@ -23,6 +25,8 @@ struct Appointment: Identifiable, Codable {
         case date
         case endDate
         case notes
+        case status
+        case surveyId
     }
 
     init(id: String? = nil, clientId: String, clientName: String = "", clientPhone: String? = nil,
@@ -54,9 +58,12 @@ struct Appointment: Identifiable, Codable {
         date = start
         endDate = c.decodeMillisDate(forKey: .endDate)
         notes = (try c.decodeIfPresent(String.self, forKey: .notes)).nilIfEmpty
+        status = try? c.decodeIfPresent(String.self, forKey: .status)
+        surveyId = (try? c.decodeIfPresent(String.self, forKey: .surveyId)).nilIfEmpty
     }
 
     func encode(to encoder: Encoder) throws {
+        // status y surveyId no se escriben aquí: se actualizan aparte, cada uno con su acción
         var c = encoder.container(keyedBy: CodingKeys.self)
         if let id, let numericId = Int(id) {
             try c.encode(numericId, forKey: .numericId)
@@ -77,7 +84,14 @@ struct Appointment: Identifiable, Codable {
 extension Appointment {
     // Campos que maneja la app de iOS (se usan para actualizar sin borrar los demás,
     // como status, promotion o las fotos de antes/después que guarda Android)
-    static let firestoreFields = CodingKeys.allCases.map(\.rawValue)
+    static let firestoreFields = CodingKeys.allCases
+        .filter { $0 != .status && $0 != .surveyId }
+        .map(\.rawValue)
+
+    static let scheduledStatus = "Scheduled"
+    static let completedStatus = "Completed"
+
+    var isCompleted: Bool { status == Self.completedStatus }
 }
 
 // MARK: - Fechas en milisegundos (formato de Android)

@@ -16,3 +16,7 @@ build/
 
 # Firebase — cada desarrollador usa su propio archivo
 GoogleService-Info.plist
+
+# Firebase CLI — registros y caché locales
+*-debug.log
+.firebase/

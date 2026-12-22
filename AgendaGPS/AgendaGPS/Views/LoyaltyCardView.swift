@@ -19,6 +19,10 @@ struct LoyaltyCardView: View {
         stamps >= Client.maxLoyaltyStamps
     }
 
+    var canSendWhatsApp: Bool {
+        WhatsApp.canSend(to: currentClient.phoneNumber)
+    }
+
     // 3 columnas para acomodar los 6 sellos en 2 filas
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 16), count: 3)
 
@@ -120,6 +124,37 @@ struct LoyaltyCardView: View {
                                     .foregroundColor(Theme.softText)
                             }
                             .disabled(stamps == 0)
+                        }
+                        .padding(.horizontal)
+
+                        // --- ENVIAR LA TARJETA POR WHATSAPP ---
+                        VStack(spacing: 8) {
+                            Button(action: {
+                                WhatsApp.send(WhatsApp.loyaltyCardMessage(for: currentClient), to: currentClient.phoneNumber)
+                            }) {
+                                HStack {
+                                    Spacer()
+                                    Image(systemName: "message.fill")
+                                    Text("Enviar tarjeta por WhatsApp")
+                                        .bold()
+                                    Spacer()
+                                }
+                                .foregroundColor(.white)
+                                .padding(.vertical, 14)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .fill(Color.green)
+                                )
+                            }
+                            .opacity(canSendWhatsApp ? 1 : 0.5)
+                            .disabled(!canSendWhatsApp)
+
+                            Text(canSendWhatsApp
+                                 ? "Se abrirá WhatsApp con el estado de su tarjeta y un mensaje para animarla a completarla."
+                                 : "Agrega el teléfono de la clienta para poder enviarle su tarjeta.")
+                                .font(.caption)
+                                .foregroundColor(Theme.softText)
+                                .multilineTextAlignment(.center)
                         }
                         .padding(.horizontal)
 

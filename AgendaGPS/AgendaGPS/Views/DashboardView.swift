@@ -2,6 +2,7 @@ import SwiftUI
 
 struct DashboardView: View {
     @EnvironmentObject var viewModel: AppointmentsViewModel
+    @EnvironmentObject var surveysViewModel: SurveysViewModel
 
     // Recibimos el ViewModel compartido desde el RootView para poder cerrar sesión
     @EnvironmentObject var authViewModel: AuthViewModel
@@ -97,6 +98,11 @@ struct DashboardView: View {
                                 }
                             }
                         }
+
+                        // --- ENCUESTAS DE SATISFACCIÓN ---
+                        SurveyResultsSection(surveys: surveysViewModel.surveys,
+                                             errorMessage: surveysViewModel.loadError,
+                                             onRetry: surveysViewModel.fetchSurveys)
                     }
                     .padding(.vertical)
                 }
@@ -188,4 +194,5 @@ struct TarjetaCita: View {
     DashboardView()
         .environmentObject(AuthViewModel())
         .environmentObject(AppointmentsViewModel(userId: "preview"))
+        .environmentObject(SurveysViewModel(userId: "preview"))
 }

@@ -12,6 +12,7 @@ struct Client: Identifiable, Codable {
     var photoFilename: String? // Foto de perfil guardada en este teléfono (nombre del archivo)
     var birthday: Date?     // Solo iOS (Android lo ignora)
     var loyaltyStamps: Int? // Sellos de la tarjeta de fidelidad (0-6)
+    var hairDiagnosis: HairDiagnosis? // Historial y diagnóstico capilar (solo iOS)
 
     // Nombres de los campos en Firestore (formato de Android)
     enum CodingKeys: String, CodingKey, CaseIterable {
@@ -24,10 +25,12 @@ struct Client: Identifiable, Codable {
         case iosLocalImage   // Foto guardada solo en este iPhone (Android lo ignora)
         case stamps
         case birthday
+        case hairDiagnosis
     }
 
     init(id: String? = nil, name: String, phoneNumber: String, email: String? = nil,
-         notes: String? = nil, photoFilename: String? = nil, birthday: Date? = nil, loyaltyStamps: Int? = nil) {
+         notes: String? = nil, photoFilename: String? = nil, birthday: Date? = nil, loyaltyStamps: Int? = nil,
+         hairDiagnosis: HairDiagnosis? = nil) {
         self.id = id
         self.name = name
         self.phoneNumber = phoneNumber
@@ -36,6 +39,7 @@ struct Client: Identifiable, Codable {
         self.photoFilename = photoFilename
         self.birthday = birthday
         self.loyaltyStamps = loyaltyStamps
+        self.hairDiagnosis = hairDiagnosis
     }
 
     init(from decoder: Decoder) throws {
@@ -47,6 +51,7 @@ struct Client: Identifiable, Codable {
         photoFilename = (try c.decodeIfPresent(String.self, forKey: .iosLocalImage)).nilIfEmpty
         loyaltyStamps = try c.decodeIfPresent(Int.self, forKey: .stamps)
         birthday = try? c.decodeIfPresent(Date.self, forKey: .birthday)
+        hairDiagnosis = try? c.decodeIfPresent(HairDiagnosis.self, forKey: .hairDiagnosis)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -62,6 +67,7 @@ struct Client: Identifiable, Codable {
         try c.encodeIfPresent(photoFilename, forKey: .iosLocalImage)
         try c.encodeIfPresent(loyaltyStamps, forKey: .stamps)
         try c.encodeIfPresent(birthday, forKey: .birthday)
+        try c.encodeIfPresent(hairDiagnosis, forKey: .hairDiagnosis)
     }
 }
 

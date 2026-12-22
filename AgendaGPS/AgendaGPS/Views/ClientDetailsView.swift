@@ -103,6 +103,9 @@ struct ClientDetailsView: View {
                             .girlyCard(cornerRadius: 14)
                         }
 
+                        // --- HISTORIAL Y DIAGNÓSTICO CAPILAR ---
+                        HairDiagnosisSection(viewModel: viewModel, client: currentClient)
+
                         // --- HISTORIAL DE TRABAJOS (fotos guardadas en el teléfono) ---
                         if let clientId = currentClient.id {
                             ClientPhotoHistorySection(clientId: clientId)

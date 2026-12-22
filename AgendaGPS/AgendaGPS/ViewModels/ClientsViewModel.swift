@@ -83,6 +83,24 @@ class ClientsViewModel: ObservableObject {
         clientsCollection.document(clientId).updateData(["stamps": clamped])
     }
 
+    // --- DIAGNÓSTICO CAPILAR ---
+    // Guarda solo el campo hairDiagnosis, sin tocar el resto de la clienta.
+    func updateHairDiagnosis(for client: Client, diagnosis: HairDiagnosis) {
+        guard let clientId = client.id else { return }
+        var updated = diagnosis
+        updated.updatedAt = Date()
+        do {
+            let data = try Firestore.Encoder().encode(updated)
+            clientsCollection.document(clientId).updateData(["hairDiagnosis": data]) { error in
+                if let error {
+                    print("Error al guardar el diagnóstico capilar: \(error.localizedDescription)")
+                }
+            }
+        } catch {
+            print("Error al preparar el diagnóstico capilar: \(error.localizedDescription)")
+        }
+    }
+
     // --- FIRESTORE CRUD ---
     func addClient(client: Client) {
         do {

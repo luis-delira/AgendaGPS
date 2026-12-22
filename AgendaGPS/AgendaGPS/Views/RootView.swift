@@ -3,6 +3,7 @@ import FirebaseAuth
 
 struct RootView: View {
     @StateObject private var authViewModel = AuthViewModel()
+    @State private var showingSplash = true // Solo al abrir la app, no al volver a ella
     
     init() {
         // APLICAMOS EL TEMA "GIRLY" AL INICIAR LA APP
@@ -10,13 +11,25 @@ struct RootView: View {
     }
     
     var body: some View {
-        Group {
-            if let user = authViewModel.userSession {
-                // .id: si cambia la cuenta, se crean ViewModels nuevos para ese usuario
-                MainTabView(userId: user.uid)
-                    .id(user.uid)
-            } else {
-                LoginView()
+        ZStack {
+            Group {
+                if let user = authViewModel.userSession {
+                    // .id: si cambia la cuenta, se crean ViewModels nuevos para ese usuario
+                    MainTabView(userId: user.uid)
+                        .id(user.uid)
+                } else {
+                    LoginView()
+                }
+            }
+            .accessibilityHidden(showingSplash)
+            
+            // El video se muestra encima mientras los datos cargan por detrás
+            if showingSplash {
+                SplashView {
+                    withAnimation(.easeOut(duration: 0.4)) { showingSplash = false }
+                }
+                .transition(.opacity)
+                .zIndex(1)
             }
         }
         // PASO CLAVE: Compartimos este ÚNICO "Cerebro" con toda la app

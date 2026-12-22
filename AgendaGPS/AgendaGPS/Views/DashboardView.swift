@@ -7,6 +7,9 @@ struct DashboardView: View {
     // Recibimos el ViewModel compartido desde el RootView para poder cerrar sesión
     @EnvironmentObject var authViewModel: AuthViewModel
 
+    // Cita que se abre al tocarla
+    @State private var selectedAppointment: Appointment?
+
     // 1. Filtro para las citas de HOY
     var citasDeHoy: [Appointment] {
         viewModel.appointments.filter { appointment in
@@ -76,7 +79,7 @@ struct DashboardView: View {
                                 .foregroundColor(Theme.softText)
                             } else {
                                 ForEach(citasDeHoy) { appointment in
-                                    TarjetaCita(appointment: appointment)
+                                    botonCita(appointment)
                                 }
                             }
                         }
@@ -94,7 +97,7 @@ struct DashboardView: View {
                                     .padding(.bottom, 20)
                             } else {
                                 ForEach(citasDeManana) { appointment in
-                                    TarjetaCita(appointment: appointment)
+                                    botonCita(appointment)
                                 }
                             }
                         }
@@ -109,6 +112,9 @@ struct DashboardView: View {
                 .scrollContentBackground(.hidden)
             }
             .navigationTitle("Resumen")
+            .sheet(item: $selectedAppointment) { appointment in
+                EditAppointmentView(viewModel: viewModel, appointment: appointment)
+            }
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(action: {
@@ -120,6 +126,19 @@ struct DashboardView: View {
                 }
             }
         }
+    }
+}
+
+extension DashboardView {
+    // Tarjeta que abre la misma pantalla de detalles que en Agenda
+    private func botonCita(_ appointment: Appointment) -> some View {
+        Button {
+            selectedAppointment = appointment
+        } label: {
+            TarjetaCita(appointment: appointment)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -183,6 +202,10 @@ struct TarjetaCita: View {
                     .bold()
                     .foregroundColor(Theme.gold)
             }
+
+            Image(systemName: "chevron.right")
+                .font(.caption)
+                .foregroundColor(Theme.lightPink)
         }
         .padding()
         .girlyCard()
@@ -194,5 +217,6 @@ struct TarjetaCita: View {
     DashboardView()
         .environmentObject(AuthViewModel())
         .environmentObject(AppointmentsViewModel(userId: "preview"))
+        .environmentObject(ClientsViewModel(userId: "preview"))
         .environmentObject(SurveysViewModel(userId: "preview"))
 }

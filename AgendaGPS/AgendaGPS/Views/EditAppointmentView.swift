@@ -66,11 +66,6 @@ struct EditAppointmentView: View {
                 
                 finishSection
                 
-                if currentAppointment.isCompleted {
-                    treatmentsSection
-                    colorFormulaSection
-                }
-                
                 // --- MODIFICADO: CONFIGURACIÓN DE DOS NOTIFICACIONES ---
                 // Una cita finalizada ya no necesita recordatorios
                 if !currentAppointment.isCompleted {
@@ -92,6 +87,12 @@ struct EditAppointmentView: View {
                     .foregroundColor(Theme.softText)
                 } footer: {
                     Text("Clienta, servicio, precio, fecha y notas.")
+                }
+                
+                if currentAppointment.isCompleted {
+                    treatmentsSection
+                    colorFormulaSection
+                    surveySection
                 }
             }
             .scrollContentBackground(.hidden)
@@ -191,39 +192,20 @@ struct EditAppointmentView: View {
         }
     }
     
-    // --- FINALIZAR SERVICIO Y ENCUESTA ---
-    @ViewBuilder
+    // --- FINALIZAR SERVICIO ---
     private var finishSection: some View {
         let canSend = WhatsApp.canSend(to: currentAppointment.clientPhone)
-        let survey = surveysViewModel.survey(id: currentAppointment.surveyId)
+        let stamps = viewModel.loyaltyStamps(forClient: currentAppointment.clientId)
+        let isCardFull = (stamps ?? 0) >= Client.maxLoyaltyStamps
         
-        Section {
+        return Section {
             if currentAppointment.isCompleted {
                 Label("Servicio finalizado", systemImage: "checkmark.seal.fill")
                     .foregroundColor(Theme.deepRose)
                 
-                if let answers = survey?.answers {
-                    LabeledContent("Atención") {
-                        Text("\(SurveyAnswers.face(answers.atencion)) \(answers.atencion) de 5")
-                    }
-                    if let result = answers.servicio {
-                        LabeledContent("Resultado", value: result.title)
-                    }
-                    if let comfort = answers.cita {
-                        LabeledContent("Durante la cita", value: comfort.title)
-                    }
-                    surveyComment("Lo que más le gustó", answers.gusto)
-                    surveyComment("Le gustaría que mejoráramos", answers.mejorar)
-                } else {
-                    Button(action: sendSurvey) {
-                        HStack {
-                            Label(currentAppointment.surveyId == nil ? "Enviar encuesta por WhatsApp" : "Reenviar encuesta",
-                                  systemImage: "paperplane.fill")
-                            Spacer()
-                            if isSendingSurvey { ProgressView() }
-                        }
-                    }
-                    .disabled(!canSend || isSendingSurvey)
+                if let stamps {
+                    LabeledContent("Tarjeta de fidelidad",
+                                   value: isCardFull ? "Completa 🎁" : "\(stamps) de \(Client.maxLoyaltyStamps) sellos")
                 }
                 
                 Button("Volver a marcar como pendiente") {
@@ -248,12 +230,50 @@ struct EditAppointmentView: View {
                     }
                     Button("Solo finalizar") { finishService() }
                     Button("Cancelar", role: .cancel) {}
+                } message: {
+                    Text(isCardFull
+                         ? "Su tarjeta de fidelidad ya está completa. Canjea el premio antes de finalizar para que esta cita sume un sello."
+                         : "Se sumará un sello a su tarjeta de fidelidad.")
                 }
             }
         } header: {
             Text("Servicio")
+        }
+    }
+    
+    // --- ENCUESTA ---
+    private var surveySection: some View {
+        let canSend = WhatsApp.canSend(to: currentAppointment.clientPhone)
+        let survey = surveysViewModel.survey(id: currentAppointment.surveyId)
+        
+        return Section {
+            if let answers = survey?.answers {
+                LabeledContent("Atención") {
+                    Text("\(SurveyAnswers.face(answers.atencion)) \(answers.atencion) de 5")
+                }
+                if let result = answers.servicio {
+                    LabeledContent("Resultado", value: result.title)
+                }
+                if let comfort = answers.cita {
+                    LabeledContent("Durante la cita", value: comfort.title)
+                }
+                surveyComment("Lo que más le gustó", answers.gusto)
+                surveyComment("Le gustaría que mejoráramos", answers.mejorar)
+            } else {
+                Button(action: sendSurvey) {
+                    HStack {
+                        Label(currentAppointment.surveyId == nil ? "Enviar encuesta por WhatsApp" : "Reenviar encuesta",
+                              systemImage: "paperplane.fill")
+                        Spacer()
+                        if isSendingSurvey { ProgressView() }
+                    }
+                }
+                .disabled(!canSend || isSendingSurvey)
+            }
+        } header: {
+            Text("Encuesta")
         } footer: {
-            if !canSend {
+            if !canSend && survey?.answers == nil {
                 Text("Agrega el teléfono de la clienta para poder enviarle la encuesta.")
             }
         }

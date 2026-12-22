@@ -127,14 +127,39 @@ class AppointmentsViewModel: ObservableObject {
         }
     }
     
-    // Marca la cita como finalizada (o la vuelve a dejar pendiente)
+    /// Sellos actuales de la tarjeta de una clienta (nil si no existe)
+    func loyaltyStamps(forClient clientId: String) -> Int? {
+        clientsById[clientId]?.stampCount
+    }
+    
+    // Marca la cita como finalizada (o la vuelve a dejar pendiente) y actualiza la tarjeta
+    // de fidelidad. Todo va en una sola escritura: o se guardan los dos cambios o ninguno.
     func setCompleted(_ completed: Bool, appointmentId: String) {
-        let status = completed ? Appointment.completedStatus : Appointment.scheduledStatus
-        appointmentsCollection.document(appointmentId).updateData(["status": status]) { error in
+        guard let appointment = storedAppointments.first(where: { $0.id == appointmentId }),
+              appointment.isCompleted != completed else { return }
+        
+        var fields: [String: Any] = [
+            "status": completed ? Appointment.completedStatus : Appointment.scheduledStatus
+        ]
+        if !completed {
+            fields["stampClientId"] = FieldValue.delete()
+        }
+        
+        let batch = db.batch()
+        if let change = appointment.stampChange(completing: completed, stampsOfClient: loyaltyStamps(forClient:)) {
+            let clientRef = db.userDocument(userId).collection("clients").document(change.clientId)
+            batch.updateData(["stamps": FieldValue.increment(Int64(change.delta))], forDocument: clientRef)
+            if completed {
+                fields["stampClientId"] = change.clientId
+            }
+        }
+        batch.updateData(fields, forDocument: appointmentsCollection.document(appointmentId))
+        batch.commit { error in
             if let error {
                 print("Error al cambiar el estado de la cita: \(error.localizedDescription)")
             }
         }
+        
         if completed {
             NotificationManager.shared.cancelarNotificacion(id: appointmentId)
         }

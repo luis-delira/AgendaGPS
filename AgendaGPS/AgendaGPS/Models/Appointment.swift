@@ -17,6 +17,7 @@ struct Appointment: Identifiable, Codable {
     var surveyId: String? = nil // Encuesta de satisfacción de esta cita (solo iOS)
     var treatments: AppointmentTreatments? = nil // Lo que se aplicó (solo iOS)
     var colorFormula: ColorFormula? = nil // Fórmula de colorimetría (solo iOS)
+    var stampClientId: String? = nil // Clienta que recibió el sello de esta cita (solo iOS)
 
     // Nombres de los campos en Firestore (formato de Android)
     enum CodingKeys: String, CodingKey, CaseIterable {
@@ -31,6 +32,7 @@ struct Appointment: Identifiable, Codable {
         case surveyId
         case treatments
         case colorFormula
+        case stampClientId
     }
 
     init(id: String? = nil, clientId: String, clientName: String = "", clientPhone: String? = nil,
@@ -66,10 +68,11 @@ struct Appointment: Identifiable, Codable {
         surveyId = (try? c.decodeIfPresent(String.self, forKey: .surveyId)).nilIfEmpty
         treatments = try? c.decodeIfPresent(AppointmentTreatments.self, forKey: .treatments)
         colorFormula = try? c.decodeIfPresent(ColorFormula.self, forKey: .colorFormula)
+        stampClientId = (try? c.decodeIfPresent(String.self, forKey: .stampClientId)).nilIfEmpty
     }
 
     func encode(to encoder: Encoder) throws {
-        // status y surveyId no se escriben aquí: se actualizan aparte, cada uno con su acción
+        // status, surveyId y stampClientId no se escriben aquí: se actualizan aparte, con su acción
         var c = encoder.container(keyedBy: CodingKeys.self)
         if let id, let numericId = Int(id) {
             try c.encode(numericId, forKey: .numericId)
@@ -93,7 +96,7 @@ extension Appointment {
     // Campos que maneja la app de iOS (se usan para actualizar sin borrar los demás,
     // como status, promotion o las fotos de antes/después que guarda Android)
     static let firestoreFields = CodingKeys.allCases
-        .filter { $0 != .status && $0 != .surveyId }
+        .filter { ![.status, .surveyId, .stampClientId].contains($0) }
         .map(\.rawValue)
 
     static let scheduledStatus = "Scheduled"
@@ -102,6 +105,19 @@ extension Appointment {
 
     var isCompleted: Bool { status == Self.completedStatus }
     var isCancelled: Bool { status == Self.cancelledStatus }
+
+    /// Sello que se suma al finalizar la cita (+1) o se quita al dejarla pendiente (-1).
+    /// Cada cita da un sello como máximo. Devuelve nil si la tarjeta no cambia: ya está
+    /// completa, la cita ya dio su sello o la clienta no existe.
+    func stampChange(completing: Bool, stampsOfClient: (String) -> Int?) -> (clientId: String, delta: Int)? {
+        if completing {
+            guard stampClientId == nil,
+                  let stamps = stampsOfClient(clientId), stamps < Client.maxLoyaltyStamps else { return nil }
+            return (clientId, 1)
+        }
+        guard let stampClientId, let stamps = stampsOfClient(stampClientId), stamps > 0 else { return nil }
+        return (stampClientId, -1)
+    }
 }
 
 /// Tratamientos utilizados en una cita finalizada: qué se aplicó en cada uno.

@@ -102,7 +102,6 @@ struct EditAppointmentView: View {
             }
             // Los datos de la cita se eligen al crearla; aquí solo se identifican
             .navigationTitle(currentAppointment.clientName)
-            .navigationSubtitle("\(currentAppointment.serviceName) · \(appointmentDate)")
             .task {
                 // Mostramos el estado real de los recordatorios de esta cita
                 guard let id = appointment.id else { return }
@@ -122,6 +121,19 @@ struct EditAppointmentView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Cancelar") { dismiss() }
+                }
+                
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 0) {
+                        Text(currentAppointment.clientName)
+                            .font(.headline)
+                            .foregroundColor(Theme.deepRose)
+                        Text("\(currentAppointment.serviceName) · \(appointmentDate)")
+                            .font(.caption)
+                            .foregroundColor(Theme.softText)
+                    }
+                    .lineLimit(1)
+                    .accessibilityElement(children: .combine)
                 }
                 
                 ToolbarItem(placement: .navigationBarTrailing) {

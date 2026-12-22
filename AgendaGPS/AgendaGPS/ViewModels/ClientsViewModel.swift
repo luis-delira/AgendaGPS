@@ -58,7 +58,7 @@ class ClientsViewModel: ObservableObject {
                         print("Clienta \(document.documentID) con formato no válido: \(error)")
                         return nil
                     }
-                }
+                }.sortedByName()
             }
         }
     }
@@ -136,9 +136,9 @@ class ClientsViewModel: ObservableObject {
         }
     }
     
-    func deleteClient(at offsets: IndexSet) {
-        for index in offsets {
-            let client = clients[index]
+    // Recibe las clientas y no sus posiciones: la lista puede estar filtrada por el buscador
+    func deleteClients(_ clientsToDelete: [Client]) {
+        for client in clientsToDelete {
             guard let clientId = client.id else { continue }
             
             // Cancelamos la alerta de cumpleaños al borrar a la clienta

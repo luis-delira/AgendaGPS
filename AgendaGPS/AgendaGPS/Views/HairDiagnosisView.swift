@@ -255,11 +255,3 @@ private struct OptionPicker<Option: HairOption>: View {
         .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
     }
 }
-
-private extension String {
-    /// Texto sin espacios al inicio y al final, o nil si queda vacío
-    var trimmedOrNil: String? {
-        let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-}

@@ -4,6 +4,11 @@ struct ClientsView: View {
     @EnvironmentObject var viewModel: ClientsViewModel
     @State private var showingAddClient = false
     @State private var loyaltyClient: Client? // Clienta cuya tarjeta de fidelidad se muestra
+    @State private var searchText = ""
+
+    private var filteredClients: [Client] {
+        viewModel.clients.matching(name: searchText)
+    }
 
     var body: some View {
         NavigationStack {
@@ -21,9 +26,16 @@ struct ClientsView: View {
                             description: Text("Aún no has agregado ninguna clienta.")
                         )
                         .foregroundColor(Theme.softText)
+                    } else if filteredClients.isEmpty {
+                        ContentUnavailableView(
+                            "Sin resultados",
+                            systemImage: "magnifyingglass",
+                            description: Text("Ninguna clienta coincide con “\(searchText)”.")
+                        )
+                        .foregroundColor(Theme.softText)
                     } else {
                         List {
-                            ForEach(viewModel.clients) { client in
+                            ForEach(filteredClients) { client in
                                 ZStack {
                                     // NavigationLink invisible para quitar la flecha por defecto
                                     NavigationLink(destination: ClientDetailsView(viewModel: viewModel, client: client)) {
@@ -97,7 +109,10 @@ struct ClientsView: View {
                                 .listRowSeparator(.hidden)
                                 .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                             }
-                            .onDelete(perform: viewModel.deleteClient)
+                            .onDelete { offsets in
+                                let shown = filteredClients
+                                viewModel.deleteClients(offsets.map { shown[$0] })
+                            }
                         }
                         .listStyle(.plain)
                         .scrollContentBackground(.hidden)
@@ -105,6 +120,8 @@ struct ClientsView: View {
                 }
             }
             .navigationTitle("Clientas")
+            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Buscar por nombre")
+            .autocorrectionDisabled()
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(action: { showingAddClient = true }) {

@@ -53,25 +53,25 @@ struct SurveyCharts: View {
     var body: some View {
         VStack(spacing: 16) {
             HStack(alignment: .top, spacing: 12) {
-                metric(value: decimal(stats.average), label: "Promedio de 5")
+                metric(value: decimal(stats.average), label: "Atención (de 5)")
                 metric(value: "\(stats.answeredCount) de \(stats.sentCount)", label: "Respondidas")
-                metric(value: stats.recommendRate.formatted(.percent.precision(.fractionLength(0))), label: "Recomiendan")
+                metric(value: stats.satisfiedRate?.formatted(.percent.precision(.fractionLength(0))) ?? "–", label: "Satisfechas")
             }
 
-            card("Calificación del servicio") {
-                BarRows(rows: stats.distribution.map { item in
-                    BarRows.Row(label: "\(item.stars) ★", value: Double(item.count), text: "\(item.count)")
-                }, maximum: Double(stats.distribution.map(\.count).max() ?? 1), color: mark)
+            card("Atención recibida") {
+                BarRows(options: stats.attention, color: mark)
             }
 
-            card("Promedio por pregunta") {
-                BarRows(rows: stats.questionAverages.map { item in
-                    BarRows.Row(label: item.question, value: item.average, text: decimal(item.average))
-                }, maximum: 5, color: mark)
+            card("Resultado del servicio") {
+                BarRows(options: stats.results, color: mark, labelsAbove: true)
+            }
+
+            card("Durante la cita") {
+                BarRows(options: stats.comfort, color: mark, labelsAbove: true)
             }
 
             if stats.monthly.count > 1 {
-                card("Promedio por mes") {
+                card("Atención por mes") {
                     Chart(stats.monthly) { item in
                         LineMark(x: .value("Mes", monthName(item.month)), y: .value("Promedio", item.average))
                             .foregroundStyle(mark)
@@ -95,18 +95,24 @@ struct SurveyCharts: View {
                 }
             }
 
-            if !stats.recentComments.isEmpty {
-                card("Últimos comentarios") {
-                    VStack(alignment: .leading, spacing: 12) {
-                        ForEach(stats.recentComments) { survey in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(survey.answers?.comentario ?? "")
-                                    .font(.subheadline)
-                                    .foregroundColor(Theme.deepRose)
-                                Text("\(survey.firstName) · \(survey.serviceName) · \(survey.answers?.general ?? 0) ★")
-                                    .font(.caption)
-                                    .foregroundColor(Theme.softText)
-                            }
+            comments("Lo que más les gustó", stats.liked)
+            comments("Lo que podemos mejorar", stats.toImprove)
+        }
+    }
+
+    @ViewBuilder
+    private func comments(_ title: String, _ items: [SurveyStats.Comment]) -> some View {
+        if !items.isEmpty {
+            card(title) {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(items) { comment in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(comment.text)
+                                .font(.subheadline)
+                                .foregroundColor(Theme.deepRose)
+                            Text("\(comment.firstName) · \(comment.serviceName)")
+                                .font(.caption)
+                                .foregroundColor(Theme.softText)
                         }
                     }
                 }
@@ -161,41 +167,48 @@ struct SurveyCharts: View {
     }
 }
 
-/// Barras horizontales con su etiqueta y su valor en la misma fila.
+/// Barras horizontales con cuántas clientas eligieron cada opción.
 private struct BarRows: View {
-    struct Row: Identifiable {
-        let label: String
-        let value: Double
-        let text: String
-        var id: String { label }
+    var options: [SurveyStats.OptionCount]
+    var color: Color
+    var labelsAbove = false // Para textos largos, que no caben junto a la barra
+
+    private var maximum: Int {
+        max(options.map(\.count).max() ?? 0, 1)
     }
 
-    var rows: [Row]
-    var maximum: Double
-    var color: Color
-
     var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
-            ForEach(rows) { row in
+        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: labelsAbove ? 4 : 10) {
+            ForEach(options) { option in
+                if labelsAbove {
+                    label(option)
+                        .padding(.top, option.id == options.first?.id ? 0 : 8)
+                }
                 GridRow {
-                    Text(row.label)
-                        .font(.subheadline)
-                        .foregroundColor(Theme.softText)
-                        .fixedSize()
+                    if !labelsAbove {
+                        label(option)
+                            .fixedSize()
+                    }
                     GeometryReader { proxy in
                         UnevenRoundedRectangle(bottomTrailingRadius: 4, topTrailingRadius: 4)
                             .fill(color)
-                            .frame(width: maximum > 0 ? proxy.size.width * row.value / maximum : 0)
+                            .frame(width: proxy.size.width * Double(option.count) / Double(maximum))
                     }
                     .frame(height: 16)
-                    Text(row.text)
+                    .accessibilityHidden(true)
+                    Text("\(option.count)")
                         .font(.caption.bold())
                         .foregroundColor(Theme.softText)
                         .fixedSize()
                         .gridColumnAlignment(.trailing)
                 }
-                .accessibilityElement(children: .combine)
             }
         }
+    }
+
+    private func label(_ option: SurveyStats.OptionCount) -> some View {
+        Text(option.title)
+            .font(.subheadline)
+            .foregroundColor(Theme.softText)
     }
 }

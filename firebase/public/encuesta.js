@@ -4,7 +4,8 @@
   const PROYECTO = 'agendagps-8dd7f';
   const DOCUMENTOS = `projects/${PROYECTO}/databases/(default)/documents`;
   const API = `https://firestore.googleapis.com/v1/${DOCUMENTOS}`;
-  const PREGUNTAS = ['general', 'atencion', 'resultado'];
+  const OBLIGATORIAS = ['atencion', 'servicio', 'cita'];
+  const TEXTOS = ['gusto', 'mejorar'];
 
   const $ = (id) => document.getElementById(id);
   const formulario = $('encuesta');
@@ -20,30 +21,6 @@
 
   const yaRespondida = () => avisar('¡Gracias! 💖', 'Ya recibimos tus respuestas de esta encuesta.');
   const noDisponible = () => avisar('Esta encuesta no está disponible', 'Revisa que el enlace esté completo o pide que te lo envíen de nuevo.');
-
-  function crearEstrellas() {
-    for (const grupo of document.querySelectorAll('[data-estrellas]')) {
-      const fila = document.createElement('div');
-      fila.className = 'estrellas';
-      for (let n = 1; n <= 5; n++) {
-        const etiqueta = document.createElement('label');
-        const opcion = document.createElement('input');
-        opcion.type = 'radio';
-        opcion.name = grupo.dataset.estrellas;
-        opcion.value = n;
-        opcion.setAttribute('aria-label', n === 1 ? '1 estrella' : `${n} estrellas`);
-        const estrella = document.createElement('span');
-        estrella.textContent = '★';
-        estrella.setAttribute('aria-hidden', 'true');
-        etiqueta.append(opcion, estrella);
-        fila.append(etiqueta);
-      }
-      fila.addEventListener('change', (e) => {
-        [...fila.children].forEach((el, i) => el.classList.toggle('llena', i < Number(e.target.value)));
-      });
-      grupo.append(fila);
-    }
-  }
 
   async function cargar() {
     token = location.hash.slice(1);
@@ -78,15 +55,20 @@
   async function enviar(evento) {
     evento.preventDefault();
     const datos = new FormData(formulario);
-    if ([...PREGUNTAS, 'recomienda'].some((p) => !datos.get(p))) {
+    if (OBLIGATORIAS.some((p) => !datos.get(p))) {
       return mostrarError('Te falta responder alguna pregunta.');
     }
     mostrarError('');
 
-    const respuestas = { recomienda: { booleanValue: datos.get('recomienda') === 'si' } };
-    for (const p of PREGUNTAS) respuestas[p] = { integerValue: datos.get(p) };
-    const comentario = $('comentario').value.trim();
-    if (comentario) respuestas.comentario = { stringValue: comentario };
+    const respuestas = {
+      atencion: { integerValue: datos.get('atencion') },
+      servicio: { stringValue: datos.get('servicio') },
+      cita: { stringValue: datos.get('cita') },
+    };
+    for (const campo of TEXTOS) {
+      const texto = $(campo).value.trim();
+      if (texto) respuestas[campo] = { stringValue: texto };
+    }
 
     const boton = $('enviar');
     boton.disabled = true;
@@ -120,7 +102,6 @@
     }
   }
 
-  crearEstrellas();
   formulario.addEventListener('submit', enviar);
   $('reintentar').addEventListener('click', cargar);
   addEventListener('hashchange', cargar);

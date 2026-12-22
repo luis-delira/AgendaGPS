@@ -3,21 +3,21 @@ import SwiftUI
 struct EditAppointmentView: View {
     @Environment(\.dismiss) var dismiss
     @ObservedObject var viewModel: AppointmentsViewModel
-    @EnvironmentObject var clientsViewModel: ClientsViewModel
     @EnvironmentObject var surveysViewModel: SurveysViewModel
     
     var appointment: Appointment
-    
-    @State private var selectedClientId: String
-    @State private var serviceName: String
-    @State private var price: Double?
-    @State private var date: Date
-    @State private var notes: String
     
     // MODIFICADO: Dos variables para controlar los recordatorios
     @State private var avisar24h: Bool
     @State private var avisar30m: Bool
     
+    // Tratamientos utilizados (solo en citas finalizadas)
+    @State private var dye: String
+    @State private var bleach: String
+    @State private var straightening: String
+    @State private var formula: ColorFormula
+    
+    @State private var editingData = false
     @State private var confirmingFinish = false
     @State private var isSendingSurvey = false
     @State private var surveyError: String?
@@ -31,11 +31,10 @@ struct EditAppointmentView: View {
         self.viewModel = viewModel
         self.appointment = appointment
         
-        _selectedClientId = State(initialValue: appointment.clientId)
-        _serviceName = State(initialValue: appointment.serviceName)
-        _price = State(initialValue: appointment.price)
-        _date = State(initialValue: appointment.date)
-        _notes = State(initialValue: appointment.notes ?? "")
+        _dye = State(initialValue: appointment.treatments?.dye ?? "")
+        _bleach = State(initialValue: appointment.treatments?.bleach ?? "")
+        _straightening = State(initialValue: appointment.treatments?.straightening ?? "")
+        _formula = State(initialValue: appointment.colorFormula ?? ColorFormula())
         // Se ajustan en .task según los recordatorios que realmente están programados
         _avisar24h = State(initialValue: false)
         _avisar30m = State(initialValue: false)
@@ -45,63 +44,64 @@ struct EditAppointmentView: View {
         NavigationStack {
             Form {
                 // --- BOTÓN DE WHATSAPP ---
-                Section {
-                    Button(action: {
-                        viewModel.enviarWhatsApp(appointment: appointment)
-                    }) {
-                        HStack {
-                            Spacer()
-                            Image(systemName: "message.fill")
-                            Text("Recordar por WhatsApp")
-                                .bold()
-                            Spacer()
+                // Una cita finalizada ya no necesita recordatorio
+                if !currentAppointment.isCompleted {
+                    Section {
+                        Button(action: {
+                            viewModel.enviarWhatsApp(appointment: currentAppointment)
+                        }) {
+                            HStack {
+                                Spacer()
+                                Image(systemName: "message.fill")
+                                Text("Recordar por WhatsApp")
+                                    .bold()
+                                Spacer()
+                            }
+                            .foregroundColor(.white)
                         }
-                        .foregroundColor(.white)
+                        .listRowBackground(Color.green)
+                        .disabled(!WhatsApp.canSend(to: currentAppointment.clientPhone))
                     }
-                    .listRowBackground(Color.green)
-                    .disabled(!WhatsApp.canSend(to: appointment.clientPhone))
                 }
                 
                 finishSection
                 
-                // --- MODIFICADO: CONFIGURACIÓN DE DOS NOTIFICACIONES ---
-                Section(header: Text("Notificaciones de la App")) {
-                    Toggle("Avisarme 24 horas antes", isOn: $avisar24h)
-                        .tint(Theme.primaryPink)
-                    Toggle("Avisarme 30 min antes", isOn: $avisar30m)
-                        .tint(Theme.primaryPink)
+                if currentAppointment.isCompleted {
+                    treatmentsSection
+                    colorFormulaSection
                 }
                 
-                Section(header: Text("Clienta")) {
-                    if clientsViewModel.clients.isEmpty {
-                        Text("Cargando clientas...")
-                            .foregroundColor(.gray)
-                    } else {
-                        Picker("Seleccionar clienta", selection: $selectedClientId) {
-                            ForEach(clientsViewModel.clients) { client in
-                                Text(client.name).tag(client.id ?? "")
-                            }
-                        }
+                // --- MODIFICADO: CONFIGURACIÓN DE DOS NOTIFICACIONES ---
+                // Una cita finalizada ya no necesita recordatorios
+                if !currentAppointment.isCompleted {
+                    Section(header: Text("Notificaciones de la App")) {
+                        Toggle("Avisarme 24 horas antes", isOn: $avisar24h)
+                            .tint(Theme.primaryPink)
+                        Toggle("Avisarme 30 min antes", isOn: $avisar30m)
+                            .tint(Theme.primaryPink)
                     }
                 }
                 
-                Section(header: Text("Detalles del servicio")) {
-                    TextField("Servicio (p. ej. corte, tinte)", text: $serviceName)
-                    
-                    TextField("Precio", value: $price, format: .currency(code: "MXN"))
-                        .keyboardType(.decimalPad)
-                    
-                    DatePicker("Fecha y hora", selection: $date)
-                }
-                
-                Section(header: Text("Notas")) {
-                    TextEditor(text: $notes)
-                        .frame(height: 80)
+                Section {
+                    Button {
+                        editingData = true
+                    } label: {
+                        Label("Editar datos de la cita", systemImage: "pencil")
+                    }
+                    .font(.subheadline)
+                    .foregroundColor(Theme.softText)
+                } footer: {
+                    Text("Clienta, servicio, precio, fecha y notas.")
                 }
             }
             .scrollContentBackground(.hidden)
             .background(GirlyBackground())
-            .navigationTitle("Detalles Cita")
+            .sheet(isPresented: $editingData) {
+                EditAppointmentDataView(viewModel: viewModel, appointment: currentAppointment)
+            }
+            // Los datos de la cita se eligen al crearla; aquí solo se identifican
+            .navigationTitle(currentAppointment.clientName)
+            .navigationSubtitle("\(currentAppointment.serviceName) · \(appointmentDate)")
             .task {
                 // Mostramos el estado real de los recordatorios de esta cita
                 guard let id = appointment.id else { return }
@@ -125,25 +125,15 @@ struct EditAppointmentView: View {
                 
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Guardar") {
-                        guard let client = clientsViewModel.clients.first(where: { $0.id == selectedClientId }) else { return }
-                        
-                        var updatedAppointment = appointment
-                        updatedAppointment.clientId = client.id ?? ""
-                        updatedAppointment.clientName = client.name
-                        updatedAppointment.clientPhone = client.phoneNumber
-                        updatedAppointment.serviceName = serviceName
-                        updatedAppointment.price = price ?? 0.0
-                        updatedAppointment.date = date
-                        // Si la cita tiene hora de fin (Android), conservamos su duración
-                        if let end = appointment.endDate {
-                            updatedAppointment.endDate = date.addingTimeInterval(end.timeIntervalSince(appointment.date))
-                        }
-                        updatedAppointment.notes = notes.isEmpty ? nil : notes
+                        // Partimos de la versión en vivo para no pisar cambios hechos desde Android
+                        var updatedAppointment = currentAppointment
+                        updatedAppointment.treatments = AppointmentTreatments(dye: dye, bleach: bleach, straightening: straightening)
+                        updatedAppointment.colorFormula = formula.cleaned
                         
                         viewModel.updateAppointment(appointment: updatedAppointment)
                         
                         // MODIFICADO: Actualizamos las notificaciones con las nuevas preferencias
-                        if avisar24h || avisar30m {
+                        if !currentAppointment.isCompleted && (avisar24h || avisar30m) {
                             NotificationManager.shared.programarNotificacion(para: updatedAppointment, avisar24h: avisar24h, avisar30m: avisar30m)
                         } else if let id = updatedAppointment.id {
                             NotificationManager.shared.cancelarNotificacion(id: id)
@@ -151,9 +141,53 @@ struct EditAppointmentView: View {
                         
                         dismiss()
                     }
-                    .disabled(selectedClientId.isEmpty || serviceName.isEmpty || price == nil)
                 }
             }
+        }
+    }
+    
+    // --- TRATAMIENTOS UTILIZADOS ---
+    private var treatmentsSection: some View {
+        Section {
+            detailField("Tinte", prompt: "Qué se aplicó", text: $dye)
+            detailField("Decoloración", prompt: "Qué se aplicó", text: $bleach)
+            detailField("Alisado", prompt: "Qué se aplicó", text: $straightening)
+        } header: {
+            Text("Tratamientos utilizados")
+        } footer: {
+            Text("Escribe lo que se aplicó y toca Guardar. Deja vacío lo que no se haya hecho.")
+        }
+    }
+    
+    // --- FÓRMULAS DE COLORIMETRÍA ---
+    private var colorFormulaSection: some View {
+        Section {
+            detailField("Marca utilizada", prompt: "Marca del tinte", text: $formula.brand.orEmpty)
+            detailField("Tonos y numeraciones", prompt: "P. ej. 7.1 + 8.0", text: $formula.shades.orEmpty)
+            detailField("Gramos utilizados", prompt: "P. ej. 30 g + 15 g", text: $formula.grams.orEmpty)
+            detailField("Peróxido y volumen", prompt: "P. ej. 60 ml de 20 vol", text: $formula.peroxide.orEmpty)
+            detailField("Tiempo de pose", prompt: "P. ej. 35 min", text: $formula.processingTime.orEmpty)
+            detailField("Resultado obtenido", prompt: "Cómo quedó el color", text: $formula.result.orEmpty)
+        } header: {
+            Text("Fórmulas de colorimetría")
+        } footer: {
+            Text("Toca Guardar para conservar la fórmula en esta cita.")
+        }
+    }
+    
+    private var appointmentDate: String {
+        currentAppointment.date.formatted(.dateTime.day().month(.abbreviated).hour().minute()
+            .locale(Locale(identifier: "es_MX")))
+    }
+    
+    private func detailField(_ title: String, prompt: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.subheadline.bold())
+                .foregroundColor(Theme.deepRose)
+            TextField(prompt, text: text, axis: .vertical)
+                .lineLimit(1...6)
+                .accessibilityLabel(title)
         }
     }
     
@@ -169,17 +203,17 @@ struct EditAppointmentView: View {
                     .foregroundColor(Theme.deepRose)
                 
                 if let answers = survey?.answers {
-                    HStack {
-                        Text("Calificación de la clienta")
-                        Spacer()
-                        Label("\(answers.general) de 5", systemImage: "star.fill")
-                            .foregroundColor(Theme.deepRose)
+                    LabeledContent("Atención") {
+                        Text("\(SurveyAnswers.face(answers.atencion)) \(answers.atencion) de 5")
                     }
-                    if let comentario = answers.comentario, !comentario.isEmpty {
-                        Text("“\(comentario)”")
-                            .font(.subheadline)
-                            .foregroundColor(Theme.softText)
+                    if let result = answers.servicio {
+                        LabeledContent("Resultado", value: result.title)
                     }
+                    if let comfort = answers.cita {
+                        LabeledContent("Durante la cita", value: comfort.title)
+                    }
+                    surveyComment("Lo que más le gustó", answers.gusto)
+                    surveyComment("Le gustaría que mejoráramos", answers.mejorar)
                 } else {
                     Button(action: sendSurvey) {
                         HStack {
@@ -225,6 +259,18 @@ struct EditAppointmentView: View {
         }
     }
     
+    @ViewBuilder
+    private func surveyComment(_ title: String, _ text: String?) -> some View {
+        if let text, !text.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                Text(text)
+                    .font(.subheadline)
+                    .foregroundColor(Theme.softText)
+            }
+        }
+    }
+    
     private func finishService() {
         guard let id = appointment.id else { return }
         viewModel.setCompleted(true, appointmentId: id)
@@ -246,5 +292,12 @@ struct EditAppointmentView: View {
                 surveyError = error.message
             }
         }
+    }
+}
+
+private extension Binding where Value == String? {
+    /// Permite editar un texto opcional en un campo de texto
+    var orEmpty: Binding<String> {
+        Binding<String>(get: { wrappedValue ?? "" }, set: { wrappedValue = $0 })
     }
 }

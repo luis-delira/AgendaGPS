@@ -103,6 +103,11 @@ struct ClientDetailsView: View {
                             .girlyCard(cornerRadius: 14)
                         }
 
+                        // --- CITAS DE LA CLIENTA ---
+                        if let clientId = currentClient.id {
+                            ClientAppointmentsSection(clientId: clientId, clientName: currentClient.name)
+                        }
+
                         // --- HISTORIAL Y DIAGNÓSTICO CAPILAR ---
                         HairDiagnosisSection(viewModel: viewModel, client: currentClient)
 

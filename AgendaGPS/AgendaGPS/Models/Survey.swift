@@ -22,28 +22,67 @@ struct Survey: Identifiable, Codable, Equatable {
     var isAnswered: Bool { status == Self.answeredStatus && answers != nil }
 }
 
-/// Respuestas de la clienta. Los nombres coinciden con los de la página web
+/// Respuestas de la clienta. Los campos y valores coinciden con los de la página web
 /// (firebase/public/encuesta.html) y con las reglas de Firestore.
 struct SurveyAnswers: Codable, Equatable {
-    var general: Int           // 1 a 5
+    /// ¿Qué te pareció el resultado del servicio?
+    enum Result: String, Codable, CaseIterable, Identifiable {
+        case loved = "encanto"
+        case satisfied = "satisfecha"
+        case couldImprove = "puedeMejorar"
+        case notExpected = "noEsperaba"
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .loved: "¡Me encantó!"
+            case .satisfied: "Muy satisfecha"
+            case .couldImprove: "Puede mejorar"
+            case .notExpected: "No fue lo que esperaba"
+            }
+        }
+
+        var isPositive: Bool { self == .loved || self == .satisfied }
+    }
+
+    /// ¿Cómo te sentiste durante tu cita?
+    enum Comfort: String, Codable, CaseIterable, Identifiable {
+        case pampered = "consentida"
+        case comfortable = "comoda"
+        case couldImprove = "podriaMejorar"
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .pampered: "Muy cómoda y consentida"
+            case .comfortable: "Cómoda"
+            case .couldImprove: "Hay algo que podríamos mejorar"
+            }
+        }
+    }
+
+    /// Caritas de la pregunta de atención, de 1 a 5
+    private static let faces = ["😢", "🙁", "😐", "😊", "🥰"]
+
+    static func face(_ rating: Int) -> String {
+        faces[min(max(rating, 1), faces.count) - 1]
+    }
+
     var atencion: Int          // 1 a 5
-    var resultado: Int         // 1 a 5
-    var recomienda: Bool
-    var comentario: String?
+    var servicio: Result?      // nil en las encuestas con las preguntas anteriores
+    var cita: Comfort?         // nil en las encuestas con las preguntas anteriores
+    var gusto: String?
+    var mejorar: String?
 }
 
 /// Resumen de todas las encuestas, listo para las gráficas.
 struct SurveyStats {
-    struct StarCount: Identifiable {
-        let stars: Int
+    struct OptionCount: Identifiable {
+        let title: String
         let count: Int
-        var id: Int { stars }
-    }
-
-    struct QuestionAverage: Identifiable {
-        let question: String
-        let average: Double
-        var id: String { question }
+        var id: String { title }
     }
 
     struct MonthAverage: Identifiable {
@@ -53,18 +92,29 @@ struct SurveyStats {
         var id: Date { month }
     }
 
+    struct Comment: Identifiable {
+        let id: String         // Token de la encuesta
+        let text: String
+        let firstName: String
+        let serviceName: String
+    }
+
     let sentCount: Int
     let answeredCount: Int
-    let average: Double
-    let recommendRate: Double              // 0 a 1
-    let distribution: [StarCount]          // De 5 a 1 estrellas
-    let questionAverages: [QuestionAverage]
+    let average: Double                    // Atención, de 1 a 5
+    let satisfiedRate: Double?             // 0 a 1; nil si nadie ha respondido esa pregunta
+    let attention: [OptionCount]           // De 🥰 a 😢
+    let results: [OptionCount]
+    let comfort: [OptionCount]
     let monthly: [MonthAverage]            // Últimos 6 meses con respuestas
-    let recentComments: [Survey]
+    let liked: [Comment]                   // Los 3 más recientes
+    let toImprove: [Comment]               // Los 3 más recientes
 
     init(surveys: [Survey], calendar: Calendar = .current) {
         let answered = surveys.filter(\.isAnswered)
         let answers = answered.compactMap(\.answers)
+        let serviceResults = answers.compactMap(\.servicio)
+        let comforts = answers.compactMap(\.cita)
 
         func mean(_ values: [Int]) -> Double {
             values.isEmpty ? 0 : Double(values.reduce(0, +)) / Double(values.count)
@@ -72,29 +122,39 @@ struct SurveyStats {
 
         sentCount = surveys.count
         answeredCount = answers.count
-        average = mean(answers.map(\.general))
-        recommendRate = answers.isEmpty ? 0 : Double(answers.filter(\.recomienda).count) / Double(answers.count)
-        distribution = (1...5).reversed().map { stars in
-            StarCount(stars: stars, count: answers.filter { $0.general == stars }.count)
+        average = mean(answers.map(\.atencion))
+        satisfiedRate = serviceResults.isEmpty
+            ? nil
+            : Double(serviceResults.filter(\.isPositive).count) / Double(serviceResults.count)
+
+        attention = (1...5).reversed().map { rating in
+            OptionCount(title: SurveyAnswers.face(rating), count: answers.filter { $0.atencion == rating }.count)
         }
-        questionAverages = [
-            QuestionAverage(question: "Servicio", average: mean(answers.map(\.general))),
-            QuestionAverage(question: "Atención", average: mean(answers.map(\.atencion))),
-            QuestionAverage(question: "Resultado", average: mean(answers.map(\.resultado)))
-        ]
+        results = SurveyAnswers.Result.allCases.map { option in
+            OptionCount(title: option.title, count: serviceResults.filter { $0 == option }.count)
+        }
+        comfort = SurveyAnswers.Comfort.allCases.map { option in
+            OptionCount(title: option.title, count: comforts.filter { $0 == option }.count)
+        }
 
         let byMonth = Dictionary(grouping: answered.filter { $0.answeredAt != nil }) { survey in
             calendar.dateInterval(of: .month, for: survey.answeredAt!)!.start
         }
         monthly = Array(byMonth.map { month, items in
-            MonthAverage(month: month, average: mean(items.compactMap { $0.answers?.general }), count: items.count)
+            MonthAverage(month: month, average: mean(items.compactMap { $0.answers?.atencion }), count: items.count)
         }
         .sorted { $0.month < $1.month }
         .suffix(6))
 
-        recentComments = Array(answered
-            .filter { !($0.answers?.comentario ?? "").isEmpty }
-            .sorted { ($0.answeredAt ?? .distantPast) > ($1.answeredAt ?? .distantPast) }
+        let newestFirst = answered.sorted { ($0.answeredAt ?? .distantPast) > ($1.answeredAt ?? .distantPast) }
+        func latest(_ field: KeyPath<SurveyAnswers, String?>) -> [Comment] {
+            Array(newestFirst.compactMap { survey in
+                guard let text = survey.answers?[keyPath: field], !text.isEmpty else { return nil }
+                return Comment(id: survey.id, text: text, firstName: survey.firstName, serviceName: survey.serviceName)
+            }
             .prefix(3))
+        }
+        liked = latest(\.gusto)
+        toImprove = latest(\.mejorar)
     }
 }

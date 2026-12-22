@@ -15,6 +15,8 @@ struct Appointment: Identifiable, Codable {
     var notes: String?
     var status: String? = nil   // Scheduled, Completed o Cancelled (valores de Android)
     var surveyId: String? = nil // Encuesta de satisfacción de esta cita (solo iOS)
+    var treatments: AppointmentTreatments? = nil // Lo que se aplicó (solo iOS)
+    var colorFormula: ColorFormula? = nil // Fórmula de colorimetría (solo iOS)
 
     // Nombres de los campos en Firestore (formato de Android)
     enum CodingKeys: String, CodingKey, CaseIterable {
@@ -27,6 +29,8 @@ struct Appointment: Identifiable, Codable {
         case notes
         case status
         case surveyId
+        case treatments
+        case colorFormula
     }
 
     init(id: String? = nil, clientId: String, clientName: String = "", clientPhone: String? = nil,
@@ -60,6 +64,8 @@ struct Appointment: Identifiable, Codable {
         notes = (try c.decodeIfPresent(String.self, forKey: .notes)).nilIfEmpty
         status = try? c.decodeIfPresent(String.self, forKey: .status)
         surveyId = (try? c.decodeIfPresent(String.self, forKey: .surveyId)).nilIfEmpty
+        treatments = try? c.decodeIfPresent(AppointmentTreatments.self, forKey: .treatments)
+        colorFormula = try? c.decodeIfPresent(ColorFormula.self, forKey: .colorFormula)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -78,6 +84,8 @@ struct Appointment: Identifiable, Codable {
         try c.encode(date.millisecondsSince1970, forKey: .date)
         try c.encodeIfPresent(endDate?.millisecondsSince1970, forKey: .endDate)
         try c.encodeIfPresent(notes, forKey: .notes)
+        try c.encodeIfPresent(treatments, forKey: .treatments)
+        try c.encodeIfPresent(colorFormula, forKey: .colorFormula)
     }
 }
 
@@ -90,8 +98,61 @@ extension Appointment {
 
     static let scheduledStatus = "Scheduled"
     static let completedStatus = "Completed"
+    static let cancelledStatus = "Cancelled"
 
     var isCompleted: Bool { status == Self.completedStatus }
+    var isCancelled: Bool { status == Self.cancelledStatus }
+}
+
+/// Tratamientos utilizados en una cita finalizada: qué se aplicó en cada uno.
+/// Android ignora este campo y no lo borra.
+struct AppointmentTreatments: Codable, Equatable {
+    var dye: String?           // Tinte
+    var bleach: String?        // Decoloración
+    var straightening: String? // Alisado
+
+    /// Devuelve nil si no se escribió nada, para no guardar un campo vacío
+    init?(dye: String, bleach: String, straightening: String) {
+        self.dye = dye.trimmedOrNil
+        self.bleach = bleach.trimmedOrNil
+        self.straightening = straightening.trimmedOrNil
+        if entries.isEmpty { return nil }
+    }
+
+    /// Solo los tratamientos con texto, con su nombre visible
+    var entries: [(title: String, detail: String)] {
+        [("Tinte", dye), ("Decoloración", bleach), ("Alisado", straightening)]
+            .compactMap { title, detail in detail.map { (title, $0) } }
+    }
+}
+
+/// Fórmula de colorimetría de una cita finalizada. Todo es texto libre, para poder
+/// anotar mezclas como "30 g + 15 g". Android ignora este campo y no lo borra.
+struct ColorFormula: Codable, Equatable {
+    var brand: String?          // Marca utilizada
+    var shades: String?         // Tonos y numeraciones
+    var grams: String?          // Gramos utilizados
+    var peroxide: String?       // Peróxido y volumen
+    var processingTime: String? // Tiempo de pose
+    var result: String?         // Resultado obtenido
+
+    /// Copia sin espacios sobrantes, o nil si no se escribió nada
+    var cleaned: ColorFormula? {
+        let formula = ColorFormula(
+            brand: brand?.trimmedOrNil,
+            shades: shades?.trimmedOrNil,
+            grams: grams?.trimmedOrNil,
+            peroxide: peroxide?.trimmedOrNil,
+            processingTime: processingTime?.trimmedOrNil,
+            result: result?.trimmedOrNil
+        )
+        return formula == ColorFormula() ? nil : formula
+    }
+
+    /// Marca y tonos en una línea, para las listas
+    var summary: String? {
+        [brand, shades].compactMap { $0 }.joined(separator: " · ").trimmedOrNil
+    }
 }
 
 // MARK: - Fechas en milisegundos (formato de Android)
@@ -114,6 +175,14 @@ extension KeyedDecodingContainer {
             return ms > 0 ? Date(millisecondsSince1970: ms) : nil
         }
         return try? decode(Date.self, forKey: key)
+    }
+}
+
+extension String {
+    /// Texto sin espacios al inicio y al final, o nil si queda vacío
+    var trimmedOrNil: String? {
+        let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 }
 

@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>¿Cómo te fue en tu visita?</title>
 <style>
-  :root { --rosa: #C73870; --rosa-suave: #FABFD4; --fondo: #FCF0F5; --texto: #5C3F4B; --dorado: #D4AD52; }
+  :root { --rosa: #C73870; --rosa-suave: #FABFD4; --fondo: #FCF0F5; --texto: #5C3F4B; }
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; background: linear-gradient(var(--fondo), #fff); color: var(--texto);
          font: 17px/1.45 ui-rounded, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -16,19 +16,20 @@
   fieldset { margin: 0 0 16px; padding: 16px; border: 1px solid var(--rosa-suave); border-radius: 16px; background: #fff; min-width: 0; }
   legend { float: left; width: 100%; padding: 0; margin-bottom: 8px; font-weight: 600; color: var(--rosa); }
   legend + * { clear: both; }
-  .estrellas { display: flex; justify-content: space-between; max-width: 300px; }
-  .opciones { display: flex; gap: 12px; }
-  .estrellas label, .opciones label { position: relative; cursor: pointer; }
+  .caritas { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .opciones { display: grid; gap: 8px; }
+  .caritas label, .opciones label { position: relative; cursor: pointer; min-width: 0; }
   input[type=radio] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-  .estrellas span { display: grid; place-items: center; width: 48px; height: 48px; font-size: 38px; line-height: 1; color: #E3CCD6; border-radius: 12px; }
-  .estrellas label.llena span { color: var(--dorado); }
-  .opciones label { flex: 1; }
-  .opciones span { display: block; padding: 12px; text-align: center; border: 1px solid var(--rosa-suave); border-radius: 12px; font-weight: 600; }
+  .caritas span, .opciones span { border: 2px solid var(--rosa-suave); border-radius: 12px; }
+  .caritas span { display: grid; place-items: center; height: 60px; font-size: 32px; line-height: 1; }
+  .caritas input:checked + span { background: var(--rosa-suave); border-color: var(--rosa); }
+  .opciones span { display: block; padding: 12px 14px; font-weight: 600; }
   .opciones input:checked + span { background: var(--rosa); border-color: var(--rosa); color: #fff; }
   input:focus-visible + span, textarea:focus-visible, button:focus-visible { outline: 3px solid var(--rosa); outline-offset: 2px; }
   textarea { width: 100%; min-height: 96px; padding: 12px; border: 1px solid var(--rosa-suave); border-radius: 12px; font: inherit; color: inherit; resize: vertical; }
   button { width: 100%; padding: 16px; border: 0; border-radius: 16px; background: var(--rosa); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
   button:disabled { opacity: .6; cursor: default; }
+  .opcional { font-weight: 400; color: var(--texto); }
   #error { margin: 0 0 16px; color: #A3152B; font-weight: 600; }
   [hidden] { display: none !important; }
 </style>
@@ -45,19 +46,40 @@
     <h1 id="saludo"></h1>
     <p id="intro"></p>
 
-    <fieldset data-estrellas="general"><legend>¿Cómo calificas el servicio en general?</legend></fieldset>
-    <fieldset data-estrellas="atencion"><legend>¿Cómo calificas la atención?</legend></fieldset>
-    <fieldset data-estrellas="resultado"><legend>¿Qué tan contenta quedaste con el resultado?</legend></fieldset>
     <fieldset>
-      <legend>¿Nos recomendarías?</legend>
-      <div class="opciones">
-        <label><input type="radio" name="recomienda" value="si"><span>Sí</span></label>
-        <label><input type="radio" name="recomienda" value="no"><span>No</span></label>
+      <legend>¿Cómo calificas la atención que recibiste?</legend>
+      <div class="caritas">
+        <label><input type="radio" name="atencion" value="1" aria-label="Muy mala"><span aria-hidden="true">😢</span></label>
+        <label><input type="radio" name="atencion" value="2" aria-label="Mala"><span aria-hidden="true">🙁</span></label>
+        <label><input type="radio" name="atencion" value="3" aria-label="Regular"><span aria-hidden="true">😐</span></label>
+        <label><input type="radio" name="atencion" value="4" aria-label="Buena"><span aria-hidden="true">😊</span></label>
+        <label><input type="radio" name="atencion" value="5" aria-label="Excelente"><span aria-hidden="true">🥰</span></label>
       </div>
     </fieldset>
     <fieldset>
-      <legend><label for="comentario">¿Quieres dejarnos un comentario? (opcional)</label></legend>
-      <textarea id="comentario" maxlength="500"></textarea>
+      <legend>¿Qué te pareció el resultado del servicio?</legend>
+      <div class="opciones">
+        <label><input type="radio" name="servicio" value="encanto"><span>¡Me encantó!</span></label>
+        <label><input type="radio" name="servicio" value="satisfecha"><span>Muy satisfecha</span></label>
+        <label><input type="radio" name="servicio" value="puedeMejorar"><span>Puede mejorar</span></label>
+        <label><input type="radio" name="servicio" value="noEsperaba"><span>No fue lo que esperaba</span></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>¿Cómo te sentiste durante tu cita?</legend>
+      <div class="opciones">
+        <label><input type="radio" name="cita" value="consentida"><span>Muy cómoda y consentida</span></label>
+        <label><input type="radio" name="cita" value="comoda"><span>Cómoda</span></label>
+        <label><input type="radio" name="cita" value="podriaMejorar"><span>Hay algo que podríamos mejorar</span></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend><label for="gusto">¿Qué fue lo que más te gustó de tu experiencia? <span class="opcional">(opcional)</span></label></legend>
+      <textarea id="gusto" maxlength="500"></textarea>
+    </fieldset>
+    <fieldset>
+      <legend><label for="mejorar">¿Hay algo que te gustaría que mejoráramos? <span class="opcional">(opcional)</span></label></legend>
+      <textarea id="mejorar" maxlength="500"></textarea>
     </fieldset>
 
     <p id="error" role="alert" hidden></p>
@@ -65,6 +87,6 @@
   </form>
   <noscript><p>Activa JavaScript en tu navegador para responder la encuesta.</p></noscript>
 </main>
-<script src="encuesta.js"></script>
+<script src="encuesta.js?v=2"></script>
 </body>
 </html>

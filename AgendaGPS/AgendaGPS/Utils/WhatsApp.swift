@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import UniformTypeIdentifiers
 
 /// Abre WhatsApp con un mensaje ya escrito para un número concreto.
 enum WhatsApp {
@@ -34,6 +35,17 @@ enum WhatsApp {
         if let url = URL(string: "https://wa.me/\(number)?text=\(text)") {
             UIApplication.shared.open(url)
         }
+    }
+}
+
+extension WhatsApp {
+    /// Deja una imagen copiada para pegarla en el chat. Solo en este teléfono
+    /// y durante 10 minutos, para no dejar datos de la clienta en el portapapeles.
+    static func copyImage(_ pngData: Data) {
+        UIPasteboard.general.setItems(
+            [[UTType.png.identifier: pngData]],
+            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(600)]
+        )
     }
 }
 

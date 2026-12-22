@@ -17,18 +17,19 @@ service cloud.firestore {
 
     // --- Encuestas de satisfacción (app de iOS y página web) ---
 
-    function esCalificacion(n) {
-      return n is int && n >= 1 && n <= 5;
+    // Texto opcional: puede faltar, pero si viene no pasa de 500 caracteres
+    function textoValido(r, campo) {
+      return !(campo in r) || (r[campo] is string && r[campo].size() <= 500);
     }
 
     function respuestasValidas(r) {
-      return r.keys().hasAll(['general', 'atencion', 'resultado', 'recomienda'])
-        && r.keys().hasOnly(['general', 'atencion', 'resultado', 'recomienda', 'comentario'])
-        && esCalificacion(r.general)
-        && esCalificacion(r.atencion)
-        && esCalificacion(r.resultado)
-        && r.recomienda is bool
-        && (!('comentario' in r) || (r.comentario is string && r.comentario.size() <= 500));
+      return r.keys().hasAll(['atencion', 'servicio', 'cita'])
+        && r.keys().hasOnly(['atencion', 'servicio', 'cita', 'gusto', 'mejorar'])
+        && r.atencion is int && r.atencion >= 1 && r.atencion <= 5
+        && r.servicio in ['encanto', 'satisfecha', 'puedeMejorar', 'noEsperaba']
+        && r.cita in ['consentida', 'comoda', 'podriaMejorar']
+        && textoValido(r, 'gusto')
+        && textoValido(r, 'mejorar');
     }
 
     match /surveys/{token} {

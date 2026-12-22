@@ -91,3 +91,29 @@ extension Client {
         return today.month == bday.month && today.day == bday.day
     }
 }
+
+// MARK: - Orden y búsqueda
+
+extension Array where Element == Client {
+    /// Orden alfabético en español, sin distinguir mayúsculas (la Ñ va después de la N)
+    func sortedByName() -> [Client] {
+        sorted {
+            $0.name.trimmingCharacters(in: .whitespaces).compare(
+                $1.name.trimmingCharacters(in: .whitespaces),
+                options: .caseInsensitive,
+                range: nil,
+                locale: Locale(identifier: "es_MX")
+            ) == .orderedAscending
+        }
+    }
+
+    /// Clientas cuyo nombre contiene todas las palabras buscadas, sin importar
+    /// mayúsculas, acentos ni el orden
+    func matching(name query: String) -> [Client] {
+        let words = query.split(whereSeparator: \.isWhitespace)
+        guard !words.isEmpty else { return self }
+        return filter { client in
+            words.allSatisfy { client.name.localizedStandardContains($0) }
+        }
+    }
+}

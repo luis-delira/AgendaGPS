@@ -23,8 +23,19 @@ struct LoyaltyCardView: View {
         WhatsApp.canSend(to: currentClient.phoneNumber)
     }
 
-    // 3 columnas para acomodar los 6 sellos en 2 filas
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 16), count: 3)
+    @State private var confirmingSend = false
+    @State private var imageError = false
+
+    /// Copia la imagen de la tarjeta y abre el chat de la clienta con el mensaje.
+    /// El enlace de WhatsApp solo admite texto, por eso la imagen se pega a mano.
+    private func sendCard() {
+        guard let image = LoyaltyCardImage.pngData(name: currentClient.name, stamps: stamps) else {
+            imageError = true
+            return
+        }
+        WhatsApp.copyImage(image)
+        WhatsApp.send(WhatsApp.loyaltyCardMessage(for: currentClient), to: currentClient.phoneNumber)
+    }
 
     var body: some View {
         NavigationStack {
@@ -45,39 +56,8 @@ struct LoyaltyCardView: View {
                             .foregroundColor(Theme.deepRose)
 
                         // --- TARJETA CON LOS 6 SELLOS ---
-                        VStack(spacing: 20) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "sparkles")
-                                Text("Tarjeta de Fidelidad")
-                                    .textCase(.uppercase)
-                                Image(systemName: "sparkles")
-                            }
-                            .font(.subheadline)
-                            .bold()
-                            .foregroundColor(.white.opacity(0.95))
-
-                            LazyVGrid(columns: columns, spacing: 16) {
-                                ForEach(1...Client.maxLoyaltyStamps, id: \.self) { index in
-                                    StampCircle(number: index, isStamped: index <= stamps)
-                                }
-                            }
-
-                            Text("\(stamps) de \(Client.maxLoyaltyStamps) sellos")
-                                .font(.headline)
-                                .foregroundColor(.white)
-                        }
-                        .padding(24)
-                        .frame(maxWidth: .infinity)
-                        .background(
-                            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                .fill(Theme.glamGradient)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                .stroke(Theme.goldGradient, lineWidth: 1.5)
-                        )
-                        .shadow(color: Theme.primaryPink.opacity(0.35), radius: 12, x: 0, y: 6)
-                        .padding(.horizontal)
+                        LoyaltyStampsCard(stamps: stamps)
+                            .padding(.horizontal)
 
                         // --- PREMIO GANADO ---
                         if isCardComplete {
@@ -130,7 +110,7 @@ struct LoyaltyCardView: View {
                         // --- ENVIAR LA TARJETA POR WHATSAPP ---
                         VStack(spacing: 8) {
                             Button(action: {
-                                WhatsApp.send(WhatsApp.loyaltyCardMessage(for: currentClient), to: currentClient.phoneNumber)
+                                confirmingSend = true
                             }) {
                                 HStack {
                                     Spacer()
@@ -150,7 +130,7 @@ struct LoyaltyCardView: View {
                             .disabled(!canSendWhatsApp)
 
                             Text(canSendWhatsApp
-                                 ? "Se abrirá WhatsApp con el estado de su tarjeta y un mensaje para animarla a completarla."
+                                 ? "Se abrirá su chat con el mensaje escrito y la imagen de su tarjeta lista para pegar."
                                  : "Agrega el teléfono de la clienta para poder enviarle su tarjeta.")
                                 .font(.caption)
                                 .foregroundColor(Theme.softText)
@@ -163,6 +143,15 @@ struct LoyaltyCardView: View {
                     .padding(.vertical, 24)
                 }
             }
+            .alert("Enviar tarjeta", isPresented: $confirmingSend) {
+                Button("Abrir WhatsApp") { sendCard() }
+                Button("Cancelar", role: .cancel) {}
+            } message: {
+                Text("La imagen de la tarjeta quedará copiada. En el chat, mantén pulsado el cuadro de mensaje, toca Pegar y envíala.")
+            }
+            .alert("No se pudo crear la imagen de la tarjeta", isPresented: $imageError) {
+                Button("Entendido", role: .cancel) {}
+            }
             .navigationTitle("Fidelidad")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -172,6 +161,93 @@ struct LoyaltyCardView: View {
                 }
             }
         }
+    }
+}
+
+/// La tarjeta con los sellos. Es la misma en la pantalla y en la imagen que se envía.
+struct LoyaltyStampsCard: View {
+    var stamps: Int
+
+    private let stampsPerRow = 3
+
+    var body: some View {
+        VStack(spacing: 20) {
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles")
+                Text("Tarjeta de Fidelidad")
+                    .textCase(.uppercase)
+                Image(systemName: "sparkles")
+            }
+            .font(.subheadline)
+            .bold()
+            .foregroundColor(.white.opacity(0.95))
+
+            Grid(horizontalSpacing: 16, verticalSpacing: 16) {
+                ForEach(Array(stride(from: 1, through: Client.maxLoyaltyStamps, by: stampsPerRow)), id: \.self) { first in
+                    GridRow {
+                        ForEach(first..<min(first + stampsPerRow, Client.maxLoyaltyStamps + 1), id: \.self) { number in
+                            StampCircle(number: number, isStamped: number <= stamps)
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                }
+            }
+
+            Text("\(stamps) de \(Client.maxLoyaltyStamps) sellos")
+                .font(.headline)
+                .foregroundColor(.white)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(Theme.glamGradient)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(Theme.goldGradient, lineWidth: 1.5)
+        )
+        .shadow(color: Theme.primaryPink.opacity(0.35), radius: 12, x: 0, y: 6)
+    }
+}
+
+/// Imagen de la tarjeta para enviar a la clienta: su nombre y sus sellos, sin botones.
+struct LoyaltyCardImage: View {
+    var name: String
+    var stamps: Int
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Text(name)
+                .font(.title2)
+                .bold()
+                .foregroundColor(Theme.deepRose)
+                .multilineTextAlignment(.center)
+
+            LoyaltyStampsCard(stamps: stamps)
+
+            if stamps >= Client.maxLoyaltyStamps {
+                Text("🎁 ¡Premio ganado!")
+                    .font(.title3)
+                    .bold()
+                    .foregroundColor(Theme.deepRose)
+            }
+        }
+        .padding(28)
+        .frame(width: 390)
+        .background(Theme.backgroundGradient)
+        .background(Color.white)
+        // Mismo aspecto sin importar el tamaño de letra o el modo oscuro del teléfono
+        .environment(\.dynamicTypeSize, .large)
+        .environment(\.colorScheme, .light)
+    }
+
+    @MainActor
+    static func pngData(name: String, stamps: Int) -> Data? {
+        let renderer = ImageRenderer(content: LoyaltyCardImage(name: name, stamps: stamps))
+        renderer.scale = 3
+        renderer.isOpaque = true
+        return renderer.uiImage?.pngData()
     }
 }
 

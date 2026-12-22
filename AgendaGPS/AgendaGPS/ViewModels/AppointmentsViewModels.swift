@@ -36,6 +36,13 @@ class AppointmentsViewModel: ObservableObject {
         rebuildAppointments()
     }
     
+    /// Todas las citas de una clienta, de la más reciente a la más antigua
+    func appointments(forClient clientId: String) -> [Appointment] {
+        appointments
+            .filter { $0.clientId == clientId }
+            .sorted { $0.date > $1.date }
+    }
+    
     private func rebuildAppointments() {
         appointments = storedAppointments.map { appointment in
             var enriched = appointment

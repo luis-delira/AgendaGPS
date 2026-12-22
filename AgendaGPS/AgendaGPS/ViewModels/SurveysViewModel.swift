@@ -60,10 +60,11 @@ class SurveysViewModel: ObservableObject {
     }
 
     /// Enlace público de la encuesta. El token va después de "#", así no queda
-    /// en los registros del servidor.
+    /// en los registros del servidor. "v" distingue las preguntas actuales: con otra
+    /// dirección, el navegador no puede mostrar una copia guardada de la encuesta anterior.
     static func link(token: String) -> String {
         let projectId = FirebaseApp.app()?.options.projectID ?? ""
-        return "https://\(projectId).web.app/encuesta#\(token)"
+        return "https://\(projectId).web.app/encuesta?v=2#\(token)"
     }
 
     /// Crea la encuesta de una cita y devuelve su token cuando el servidor la confirma

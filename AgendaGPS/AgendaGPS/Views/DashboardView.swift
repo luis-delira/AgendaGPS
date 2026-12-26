@@ -194,9 +194,14 @@ struct TarjetaCita: View {
             Spacer()
 
             VStack(alignment: .trailing, spacing: 4) {
-                Text(appointment.date, style: .time)
+                Text(Appointment.time(appointment.date))
                     .font(.headline)
                     .foregroundColor(Theme.primaryPink)
+                if let end = appointment.validEndDate {
+                    Text("a \(Appointment.time(end))")
+                        .font(.caption)
+                        .foregroundColor(Theme.softText)
+                }
                 Text("$\(appointment.price, specifier: "%.2f")")
                     .font(.subheadline)
                     .bold()

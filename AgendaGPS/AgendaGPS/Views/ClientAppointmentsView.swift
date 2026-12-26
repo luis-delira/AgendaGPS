@@ -126,8 +126,7 @@ struct ClientAppointmentRow: View {
             }
 
             HStack(alignment: .firstTextBaseline) {
-                Text(appointment.date.formatted(.dateTime.day().month(.abbreviated).year().hour().minute()
-                    .locale(Locale(identifier: "es_MX"))))
+                Text("\(appointment.date.formatted(.dateTime.day().month(.abbreviated).year().locale(Locale(identifier: "es_MX")))), \(appointment.timeRange)")
                 Spacer()
                 if appointment.isCompleted {
                     Label("Finalizada", systemImage: "checkmark.seal.fill")

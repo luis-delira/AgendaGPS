@@ -11,7 +11,7 @@ struct Appointment: Identifiable, Codable {
     var serviceName: String
     var price: Double
     var date: Date
-    var endDate: Date? = nil    // Hora de fin (la usa Android)
+    var endDate: Date? = nil    // Hora de término planeada
     var notes: String?
     var status: String? = nil   // Scheduled, Completed o Cancelled (valores de Android)
     var surveyId: String? = nil // Encuesta de satisfacción de esta cita (solo iOS)
@@ -117,6 +117,46 @@ extension Appointment {
         }
         guard let stampClientId, let stamps = stampsOfClient(stampClientId), stamps > 0 else { return nil }
         return (stampClientId, -1)
+    }
+}
+
+// MARK: - Horario
+
+extension Appointment {
+    /// Duración que se propone al crear una cita
+    static let defaultDuration: TimeInterval = 60 * 60
+
+    /// Hora de término, solo si es posterior al inicio
+    var validEndDate: Date? {
+        endDate.flatMap { $0 > date ? $0 : nil }
+    }
+
+    static func time(_ date: Date) -> String {
+        date.formatted(.dateTime.hour().minute().locale(Locale(identifier: "es_MX")))
+    }
+
+    /// "10:00 a.m. – 12:00 p.m.", o solo el inicio si no tiene hora de término
+    var timeRange: String {
+        [date, validEndDate].compactMap { $0 }.map(Self.time).joined(separator: " – ")
+    }
+}
+
+extension Array where Element == Appointment {
+    /// Primera cita que se empalma con ese horario. Las canceladas no cuentan, y una cita
+    /// que empieza justo cuando termina otra no se empalma.
+    func overlapping(start: Date, end: Date, excluding id: String?) -> Appointment? {
+        // Por minutos: unos segundos de más no deben empalmar dos citas seguidas
+        func minute(_ date: Date) -> Int { Int((date.timeIntervalSince1970 / 60).rounded(.down)) }
+        let (start, end) = (minute(start), minute(end))
+
+        return first { other in
+            guard other.id != id || id == nil, !other.isCancelled else { return false }
+            let otherStart = minute(other.date)
+            if let otherEnd = other.validEndDate.map(minute) {
+                return start < otherEnd && otherStart < end
+            }
+            return otherStart >= start && otherStart < end // Sin hora de término: solo cuenta su inicio
+        }
     }
 }
 

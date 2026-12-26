@@ -9,6 +9,8 @@ struct AddAppointmentView: View {
     @State private var serviceName = ""
     @State private var price: Double? = nil
     @State private var date = Date()
+    @State private var endDate = Date().addingTimeInterval(Appointment.defaultDuration)
+    @State private var conflict: Appointment? // Cita con la que se empalma
     @State private var notes = ""
     
     // NUEVO: Dos Toggles para controlar las notificaciones
@@ -38,7 +40,7 @@ struct AddAppointmentView: View {
                     TextField("Precio", value: $price, format: .currency(code: "MXN"))
                         .keyboardType(.decimalPad)
                     
-                    DatePicker("Fecha y hora", selection: $date)
+                    AppointmentScheduleFields(start: $date, end: $endDate)
                 }
                 
                 // NUEVO: Sección de Notificaciones
@@ -56,6 +58,7 @@ struct AddAppointmentView: View {
             }
             .scrollContentBackground(.hidden)
             .background(GirlyBackground())
+            .overlapAlert($conflict, onSave: save)
             .navigationTitle("Nueva cita")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -65,26 +68,32 @@ struct AddAppointmentView: View {
                 
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Guardar") {
-                        guard let client = clientsViewModel.clients.first(where: { $0.id == selectedClientId }) else { return }
-                        
-                        let newAppointment = Appointment(
-                            clientId: client.id ?? "",
-                            clientName: client.name,
-                            clientPhone: client.phoneNumber,
-                            serviceName: serviceName,
-                            price: price ?? 0.0,
-                            date: date,
-                            notes: notes.isEmpty ? nil : notes
-                        )
-                        
-                        // Guarda la cita y programa sus alertas con el ID real del documento
-                        viewModel.addAppointment(appointment: newAppointment, avisar24h: avisar24h, avisar30m: avisar30m)
-
-                        dismiss()
+                        conflict = viewModel.appointments.overlapping(start: date, end: endDate, excluding: nil)
+                        if conflict == nil { save() }
                     }
-                    .disabled(selectedClientId.isEmpty || serviceName.isEmpty || price == nil)
+                    .disabled(selectedClientId.isEmpty || serviceName.isEmpty || price == nil || endDate <= date)
                 }
             }
         }
+    }
+    
+    private func save() {
+        guard let client = clientsViewModel.clients.first(where: { $0.id == selectedClientId }) else { return }
+        
+        let newAppointment = Appointment(
+            clientId: client.id ?? "",
+            clientName: client.name,
+            clientPhone: client.phoneNumber,
+            serviceName: serviceName,
+            price: price ?? 0.0,
+            date: date,
+            endDate: endDate,
+            notes: notes.isEmpty ? nil : notes
+        )
+        
+        // Guarda la cita y programa sus alertas con el ID real del documento
+        viewModel.addAppointment(appointment: newAppointment, avisar24h: avisar24h, avisar30m: avisar30m)
+
+        dismiss()
     }
 }

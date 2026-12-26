@@ -13,7 +13,9 @@ struct EditAppointmentDataView: View {
     @State private var serviceName: String
     @State private var price: Double?
     @State private var date: Date
+    @State private var endDate: Date
     @State private var notes: String
+    @State private var conflict: Appointment? // Cita con la que se empalma
 
     init(viewModel: AppointmentsViewModel, appointment: Appointment) {
         self.viewModel = viewModel
@@ -23,6 +25,7 @@ struct EditAppointmentDataView: View {
         _serviceName = State(initialValue: appointment.serviceName)
         _price = State(initialValue: appointment.price)
         _date = State(initialValue: appointment.date)
+        _endDate = State(initialValue: appointment.endDate ?? appointment.date.addingTimeInterval(Appointment.defaultDuration))
         _notes = State(initialValue: appointment.notes ?? "")
     }
 
@@ -48,7 +51,7 @@ struct EditAppointmentDataView: View {
                     TextField("Precio", value: $price, format: .currency(code: "MXN"))
                         .keyboardType(.decimalPad)
 
-                    DatePicker("Fecha y hora", selection: $date)
+                    AppointmentScheduleFields(start: $date, end: $endDate)
                 }
 
                 Section(header: Text("Notas")) {
@@ -58,6 +61,7 @@ struct EditAppointmentDataView: View {
             }
             .scrollContentBackground(.hidden)
             .background(GirlyBackground())
+            .overlapAlert($conflict, onSave: save)
             .navigationTitle("Datos de la cita")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -65,11 +69,18 @@ struct EditAppointmentDataView: View {
                     Button("Cancelar") { dismiss() }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Guardar", action: save)
-                        .disabled(serviceName.trimmedOrNil == nil || price == nil)
+                    Button("Guardar", action: checkAndSave)
+                        .disabled(serviceName.trimmedOrNil == nil || price == nil || endDate <= date)
                 }
             }
         }
+    }
+
+    private func checkAndSave() {
+        // Si no cambió el horario, no tiene sentido volver a avisar
+        let changed = date != appointment.date || endDate != appointment.endDate
+        conflict = changed ? viewModel.appointments.overlapping(start: date, end: endDate, excluding: appointment.id) : nil
+        if conflict == nil { save() }
     }
 
     private func save() {
@@ -83,11 +94,8 @@ struct EditAppointmentDataView: View {
         }
         updated.serviceName = serviceName
         updated.price = price ?? 0
-        // Si la cita tiene hora de fin (Android), conservamos su duración
-        if let end = updated.endDate {
-            updated.endDate = date.addingTimeInterval(end.timeIntervalSince(updated.date))
-        }
         updated.date = date
+        updated.endDate = endDate
         updated.notes = notes.isEmpty ? nil : notes
 
         viewModel.updateAppointment(appointment: updated)

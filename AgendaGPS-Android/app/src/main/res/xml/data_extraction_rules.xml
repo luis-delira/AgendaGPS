@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Las fotos de las clientas no se suben a la nube, pero sí pasan a un teléfono nuevo -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="sin-copia" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="ClientImages" />
+        <include domain="file" path="ClientHistory" />
+        <include domain="sharedpref" path="fotos.xml" />
+    </device-transfer>
+</data-extraction-rules>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 o anterior: nada se sube a la nube -->
+<full-backup-content>
+    <include domain="file" path="sin-copia" />
+</full-backup-content>

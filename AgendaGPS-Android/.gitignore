@@ -1,0 +1,18 @@
+# Gradle y Android Studio
+.gradle/
+.kotlin/
+.idea/
+build/
+local.properties
+*.iml
+captures/
+
+# Paquetes y firma: nunca se suben
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+
+# Firebase: cada desarrollador usa su propio archivo
+google-services.json

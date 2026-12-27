@@ -18,11 +18,14 @@ data class Appointment(
     val treatments: Treatments? = null,
     val colorFormula: ColorFormula? = null,
     val confirmationId: String? = null, // Enlace para que la clienta confirme (colección confirmations)
-    val isConfirmed: Boolean = false,   // No se guarda: se completa con la respuesta de la clienta
+    val clientAnswer: String? = null,   // No se guarda: confirmed, reschedule o cancelled, según responda la clienta
     val stampClientId: String? = null, // Clienta que recibió el sello de esta cita
 ) {
     val isCompleted get() = status == COMPLETED
     val isCancelled get() = status == CANCELLED
+
+    val isConfirmed get() = clientAnswer == "confirmed"
+    val wantsReschedule get() = clientAnswer == "reschedule"
 
     /** Citas pendientes de hoy en adelante: las únicas en las que importa si confirmó */
     val needsConfirmation: Boolean

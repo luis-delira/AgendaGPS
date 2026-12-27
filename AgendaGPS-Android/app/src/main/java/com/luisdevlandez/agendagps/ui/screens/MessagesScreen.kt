@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -180,13 +181,17 @@ private object OpenedChats {
     }
 }
 
-/** "Confirmada" o "No confirmada". Solo en citas pendientes de hoy en adelante. */
+/** Respuesta de la clienta. Solo en citas pendientes de hoy en adelante. */
 @Composable
 fun ConfirmationLabel(appointment: Appointment) {
     if (!appointment.needsConfirmation) return
-    val color = if (appointment.isConfirmed) Girly.Confirmed else Girly.SoftText
+    val (text, icon, color) = when {
+        appointment.isConfirmed -> Triple("Confirmada", Icons.Filled.CheckCircle, Girly.Confirmed)
+        appointment.wantsReschedule -> Triple("Pide reagendar", Icons.Filled.EventRepeat, Girly.Warning)
+        else -> Triple("No confirmada", Icons.AutoMirrored.Filled.HelpOutline, Girly.SoftText)
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(if (appointment.isConfirmed) Icons.Filled.CheckCircle else Icons.AutoMirrored.Filled.HelpOutline, null, Modifier.size(14.dp), tint = color)
-        Text(if (appointment.isConfirmed) "Confirmada" else "No confirmada", style = MaterialTheme.typography.bodySmall, color = color)
+        Icon(icon, null, Modifier.size(14.dp), tint = color)
+        Text(text, style = MaterialTheme.typography.bodySmall, color = color)
     }
 }

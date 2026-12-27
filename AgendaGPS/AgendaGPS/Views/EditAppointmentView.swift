@@ -19,6 +19,7 @@ struct EditAppointmentView: View {
     
     @State private var editingData = false
     @State private var confirmingFinish = false
+    @State private var confirmingCancel = false
     @State private var isSendingSurvey = false
     @State private var surveyError: String?
     @State private var isSendingConfirmation = false
@@ -72,7 +73,7 @@ struct EditAppointmentView: View {
                 
                 // --- MODIFICADO: CONFIGURACIÓN DE DOS NOTIFICACIONES ---
                 // Una cita finalizada ya no necesita recordatorios
-                if !currentAppointment.isCompleted {
+                if !currentAppointment.isCompleted && !currentAppointment.isCancelled {
                     Section(header: Text("Notificaciones de la App")) {
                         Toggle("Avisarme 24 horas antes", isOn: $avisar24h)
                             .tint(Theme.primaryPink)
@@ -114,6 +115,17 @@ struct EditAppointmentView: View {
                 avisar30m = pendientes.avisar30m
             }
             .navigationBarTitleDisplayMode(.inline)
+            .alert("¿Cancelar esta cita?", isPresented: $confirmingCancel) {
+                Button("Cancelar cita", role: .destructive) {
+                    guard let id = appointment.id else { return }
+                    viewModel.setCancelled(true, appointmentId: id)
+                    avisar24h = false
+                    avisar30m = false
+                }
+                Button("Volver", role: .cancel) {}
+            } message: {
+                Text("Quedará como cancelada y se quitarán sus recordatorios. La clienta no recibe ningún aviso.")
+            }
             .alert("No se pudo preparar el enlace", isPresented: Binding(
                 get: { surveyError != nil },
                 set: { if !$0 { surveyError = nil } }
@@ -150,7 +162,7 @@ struct EditAppointmentView: View {
                         viewModel.updateAppointment(appointment: updatedAppointment)
                         
                         // MODIFICADO: Actualizamos las notificaciones con las nuevas preferencias
-                        if !currentAppointment.isCompleted && (avisar24h || avisar30m) {
+                        if !currentAppointment.isCompleted && !currentAppointment.isCancelled && (avisar24h || avisar30m) {
                             NotificationManager.shared.programarNotificacion(para: updatedAppointment, avisar24h: avisar24h, avisar30m: avisar30m)
                         } else if let id = updatedAppointment.id {
                             NotificationManager.shared.cancelarNotificacion(id: id)
@@ -230,6 +242,15 @@ struct EditAppointmentView: View {
                 }
                 .font(.subheadline)
                 .foregroundColor(Theme.softText)
+            } else if currentAppointment.isCancelled {
+                ConfirmationLabel(appointment: currentAppointment)
+                
+                Button("Volver a marcar como pendiente") {
+                    guard let id = appointment.id else { return }
+                    viewModel.setCancelled(false, appointmentId: id)
+                }
+                .font(.subheadline)
+                .foregroundColor(Theme.softText)
             } else {
                 Button {
                     confirmingFinish = true
@@ -245,7 +266,8 @@ struct EditAppointmentView: View {
                         }
                     }
                     Button("Solo finalizar") { finishService() }
-                    Button("Cancelar", role: .cancel) {}
+                    Button("Cancelar cita", role: .destructive) { confirmingCancel = true }
+                    Button("Volver", role: .cancel) {}
                 } message: {
                     Text(isCardFull
                          ? "Su tarjeta de fidelidad ya está completa. Canjea el premio antes de finalizar para que esta cita sume un sello."

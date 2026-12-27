@@ -145,16 +145,23 @@ struct MessagesView: View {
     }
 }
 
-/// "Confirmada" o "No confirmada". Solo en citas pendientes de hoy en adelante.
+/// Respuesta de la clienta en citas pendientes de hoy en adelante, o "Cancelada".
 struct ConfirmationLabel: View {
     var appointment: Appointment
 
     var body: some View {
-        if appointment.needsConfirmation {
-            Label(appointment.isConfirmed ? "Confirmada" : "No confirmada",
-                  systemImage: appointment.isConfirmed ? "checkmark.circle.fill" : "clock.badge.questionmark")
+        if let (text, icon, color) = content {
+            Label(text, systemImage: icon)
                 .font(.caption)
-                .foregroundColor(appointment.isConfirmed ? .green : Theme.softText)
+                .foregroundColor(color)
         }
+    }
+
+    private var content: (String, String, Color)? {
+        if appointment.isCancelled { return ("Cancelada", "xmark.circle.fill", .red) }
+        guard appointment.needsConfirmation else { return nil }
+        if appointment.isConfirmed { return ("Confirmada", "checkmark.circle.fill", .green) }
+        if appointment.wantsReschedule { return ("Pide reagendar", "arrow.triangle.2.circlepath", .orange) }
+        return ("No confirmada", "clock.badge.questionmark", Theme.softText)
     }
 }

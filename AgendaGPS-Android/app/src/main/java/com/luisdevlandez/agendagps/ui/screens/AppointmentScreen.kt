@@ -45,6 +45,7 @@ import com.luisdevlandez.agendagps.data.trimmedOrNull
 import com.luisdevlandez.agendagps.ui.SalonRoutes
 import com.luisdevlandez.agendagps.ui.components.ChoiceDialog
 import com.luisdevlandez.agendagps.ui.components.ClientRow
+import com.luisdevlandez.agendagps.ui.components.ConfirmDialog
 import com.luisdevlandez.agendagps.ui.components.FormBar
 import com.luisdevlandez.agendagps.ui.components.FormDivider
 import com.luisdevlandez.agendagps.ui.components.FormField
@@ -95,6 +96,7 @@ private fun AppointmentContent(salon: SalonViewModel, go: SalonRoutes, appointme
     var treatments by rememberSaveable(stateSaver = treatmentsSaver) { mutableStateOf(appointment.treatments ?: Treatments()) }
     var formula by rememberSaveable(stateSaver = formulaSaver) { mutableStateOf(appointment.colorFormula ?: ColorFormula()) }
     var finishing by remember { mutableStateOf(false) }
+    var cancelling by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
     var surveyError by remember { mutableStateOf<String?>(null) }
@@ -121,7 +123,7 @@ private fun AppointmentContent(salon: SalonViewModel, go: SalonRoutes, appointme
         ) {
             if (appointment.isCompleted) {
                 salon.saveServiceRecord(appointment.id, treatments, formula)
-            } else {
+            } else if (!appointment.isCancelled) {
                 salon.setReminders(appointment.id, before24h, before30m)
             }
             go.back()
@@ -160,12 +162,16 @@ private fun AppointmentContent(salon: SalonViewModel, go: SalonRoutes, appointme
                 }
                 FormDivider()
                 ActionRow("Volver a marcar como pendiente", color = Girly.SoftText) { salon.setCompleted(appointment.id, false) }
+            } else if (appointment.isCancelled) {
+                FormRow { Text("Cita cancelada", color = Girly.Danger) }
+                FormDivider()
+                ActionRow("Volver a marcar como pendiente", color = Girly.SoftText) { salon.setCancelled(appointment.id, false) }
             } else {
                 ActionRow("Finalizar servicio", Icons.Filled.Verified, bold = true) { finishing = true }
             }
         }
 
-        if (!appointment.isCompleted) {
+        if (!appointment.isCompleted && !appointment.isCancelled) {
             FormSection("Notificaciones de la App") {
                 ToggleRow("Avisarme 24 horas antes", before24h) { before24h = it }
                 FormDivider()
@@ -217,8 +223,20 @@ private fun AppointmentContent(salon: SalonViewModel, go: SalonRoutes, appointme
             choices = buildList {
                 if (canSend) add("Finalizar y enviar encuesta" to { finish(); sendSurvey() })
                 add("Solo finalizar" to finish)
+                add("Cancelar cita" to { cancelling = true })
             },
+            cancelLabel = "Volver",
         )
+    }
+    if (cancelling) {
+        ConfirmDialog(
+            "¿Cancelar esta cita?", "Quedará como cancelada y se quitarán sus recordatorios. La clienta no recibe ningún aviso.",
+            "Cancelar cita", onDismiss = { cancelling = false }, dismissLabel = "Volver",
+        ) {
+            salon.setCancelled(appointment.id, true)
+            before24h = false
+            before30m = false
+        }
     }
     surveyError?.let { MessageDialog("No se pudo preparar el enlace", it) { surveyError = null } }
 }

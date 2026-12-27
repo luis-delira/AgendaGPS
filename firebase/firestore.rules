@@ -68,9 +68,11 @@ service cloud.firestore {
         && request.resource.data.date is timestamp
         && request.resource.data.keys().hasOnly(['ownerId', 'firstName', 'serviceName', 'date', 'dateText', 'status', 'createdAt']);
 
-      // La clienta solo puede pasar de pendiente a confirmada, y antes de la cita
-      allow update: if resource.data.status == 'pending'
-        && request.resource.data.status == 'confirmed'
+      // La clienta confirma, pide reagendar o cancela, solo antes de la cita.
+      // Después de confirmar todavía puede reagendar o cancelar.
+      allow update: if resource.data.status in ['pending', 'confirmed']
+        && request.resource.data.status in ['confirmed', 'reschedule', 'cancelled']
+        && request.resource.data.status != resource.data.status
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'confirmedAt'])
         && request.resource.data.confirmedAt == request.time
         && request.time < resource.data.date;

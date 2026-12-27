@@ -77,7 +77,7 @@ fun SummaryScreen(salon: SalonViewModel, go: SalonRoutes) {
                 Modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
-                Earnings(todays.sumOf { it.price })
+                Earnings(todays.filter { !it.isCancelled }.sumOf { it.price })
 
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SectionHeader("Citas de Hoy", todays.size, Icons.Filled.Favorite)
@@ -133,6 +133,7 @@ private fun SummaryAppointment(appointment: Appointment, onClick: () -> Unit) {
             Text(appointment.clientName, fontWeight = FontWeight.SemiBold, color = Girly.DeepRose)
             Text(appointment.serviceName, style = MaterialTheme.typography.bodyMedium, color = Girly.SoftText)
             ConfirmationLabel(appointment)
+            if (appointment.isCancelled) StatusLabel(appointment)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(Formats.time(appointment.date), fontWeight = FontWeight.SemiBold, color = Girly.Pink)
@@ -157,7 +158,7 @@ fun StatusLabel(appointment: Appointment) {
             Text("Finalizada", style = MaterialTheme.typography.bodySmall, color = Girly.DeepRose)
         }
     } else if (appointment.isCancelled) {
-        Text("Cancelada", style = MaterialTheme.typography.bodySmall, color = Girly.SoftText)
+        Text("Cancelada", style = MaterialTheme.typography.bodySmall, color = Girly.Danger)
     } else {
         Spacer(Modifier)
     }

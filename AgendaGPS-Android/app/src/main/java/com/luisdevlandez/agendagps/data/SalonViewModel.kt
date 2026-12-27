@@ -125,22 +125,22 @@ class SalonViewModel(app: Application) : AndroidViewModel(app) {
     private val clientsOrNull = MutableStateFlow<List<Client>?>(null)
     private val storedAppointments = MutableStateFlow<List<Appointment>?>(null)
 
-    /** Fecha de cada cita ya confirmada por la clienta, por token */
-    private val confirmedDates = MutableStateFlow<Map<String, Long>>(emptyMap())
+    /** Respuesta de la clienta y fecha de la cita a la que respondió, por token */
+    private val clientAnswers = MutableStateFlow<Map<String, Pair<String, Long>>>(emptyMap())
 
     /** Clientas en orden alfabético; null mientras cargan */
     val clients: StateFlow<List<Client>?> = clientsOrNull
 
     /** Citas por fecha, con el nombre y teléfono de la clienta ya completados; null mientras cargan */
-    val appointments: StateFlow<List<Appointment>?> = combine(storedAppointments, clientsOrNull, confirmedDates) { stored, clients, confirmed ->
+    val appointments: StateFlow<List<Appointment>?> = combine(storedAppointments, clientsOrNull, clientAnswers) { stored, clients, answers ->
         val byId = clients.orEmpty().associateBy { it.id }
         stored?.map { appointment ->
             val client = byId[appointment.clientId]
             appointment.copy(
                 clientName = client?.name ?: "Clienta",
                 clientPhone = client?.phone,
-                // Si la cita cambió de fecha después de confirmarse, la confirmación ya no vale
-                isConfirmed = confirmed[appointment.confirmationId]?.let { abs(it - appointment.date) < 60_000 } ?: false,
+                // Si la cita cambió de fecha después de responder, la respuesta ya no vale
+                clientAnswer = answers[appointment.confirmationId]?.takeIf { abs(it.second - appointment.date) < 60_000 }?.first,
             )
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -155,6 +155,13 @@ class SalonViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         auth.addAuthStateListener(authListener)
+        // Citas que la clienta canceló desde el enlace
+        viewModelScope.launch {
+            appointments.collect { list ->
+                list.orEmpty().filter { it.clientAnswer == "cancelled" && !it.isCompleted && !it.isCancelled }
+                    .forEach { setCancelled(it.id, cancelled = true, byClient = true) }
+            }
+        }
     }
 
     override fun onCleared() {
@@ -175,7 +182,7 @@ class SalonViewModel(app: Application) : AndroidViewModel(app) {
         uid = newUid
         clientsOrNull.value = null
         storedAppointments.value = null
-        confirmedDates.value = emptyMap()
+        clientAnswers.value = emptyMap()
         _surveys.value = emptyList()
         _surveysError.value = null
         histories.clear()
@@ -198,8 +205,10 @@ class SalonViewModel(app: Application) : AndroidViewModel(app) {
             db.collection("confirmations").whereEqualTo("ownerId", newUid).addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
                 if (error != null) logFailure("las confirmaciones", error)
                 announceNew(newUid, ClientNotices.Kind.CONFIRMED, snapshot)
-                confirmedDates.value = snapshot?.documents.orEmpty().filter { it.getString("status") == "confirmed" }
-                    .mapNotNull { document -> document.data.orEmpty().millis("date")?.let { document.id to it } }.toMap()
+                clientAnswers.value = snapshot?.documents.orEmpty().mapNotNull { document ->
+                    val status = document.getString("status")?.takeIf { it != "pending" } ?: return@mapNotNull null
+                    document.data.orEmpty().millis("date")?.let { document.id to (status to it) }
+                }.toMap()
             },
         )
         fetchSurveys()
@@ -397,6 +406,23 @@ class SalonViewModel(app: Application) : AndroidViewModel(app) {
         if (completed) Reminders.cancel(getApplication(), id)
     }
 
+    /**
+     * Cancela la cita o la vuelve a dejar pendiente. En ambos casos el enlace que tenía la clienta
+     * deja de valer, salvo si fue ella quien canceló.
+     */
+    fun setCancelled(id: String, cancelled: Boolean, byClient: Boolean = false) {
+        val token = appointment(id)?.confirmationId.takeIf { !byClient }
+        val fields = mutableMapOf<String, Any>("status" to if (cancelled) Appointment.CANCELLED else Appointment.SCHEDULED)
+        val batch = db.batch()
+        if (token != null) {
+            batch.delete(db.collection("confirmations").document(token))
+            fields["confirmationId"] = FieldValue.delete()
+        }
+        batch.update(userCollection("appointments").document(id), fields)
+        batch.commit().logged("la cancelación de la cita")
+        if (cancelled) Reminders.cancel(getApplication(), id)
+    }
+
     fun deleteAppointment(id: String) {
         Reminders.cancel(getApplication(), id)
         appointment(id)?.let(::deleteConfirmation)
@@ -425,7 +451,8 @@ class SalonViewModel(app: Application) : AndroidViewModel(app) {
     /** Enlace para que la clienta confirme su cita. */
     fun prepareConfirmation(id: String, onLink: (String) -> Unit, onError: (String) -> Unit) =
         prepareLink(
-            id, "confirmations", "confirmationId", "confirmar?v=1", { it.confirmationId },
+            // Si ya pidió reagendar o canceló, necesita un enlace nuevo
+            id, "confirmations", "confirmationId", "confirmar?v=1", { if (it.clientAnswer == null || it.isConfirmed) it.confirmationId else null },
             { mapOf("date" to Timestamp(Date(it.date)), "dateText" to Formats.fullDateTime(it.date)) }, onLink, onError,
         )
 
@@ -471,6 +498,7 @@ class SalonViewModel(app: Application) : AndroidViewModel(app) {
                     ) + extra(current),
                 )
                 .update(userCollection("appointments").document(id), field, token)
+                .apply { if (collection == "confirmations") current.confirmationId?.let { delete(db.collection(collection).document(it)) } }
                 .commit()
         }
         request

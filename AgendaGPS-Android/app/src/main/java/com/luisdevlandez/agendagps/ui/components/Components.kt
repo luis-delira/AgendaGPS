@@ -222,7 +222,7 @@ fun SwipeToDelete(question: String, detail: String, onDelete: () -> Unit, corner
 }
 
 @Composable
-fun ConfirmDialog(title: String, message: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+fun ConfirmDialog(title: String, message: String, action: String, onDismiss: () -> Unit, dismissLabel: String = "Cancelar", onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -230,7 +230,7 @@ fun ConfirmDialog(title: String, message: String, action: String, onDismiss: () 
         confirmButton = {
             TextButton(onClick = { onDismiss(); onConfirm() }) { Text(action, color = Girly.Danger, fontWeight = FontWeight.Bold) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(dismissLabel) } },
     )
 }
 

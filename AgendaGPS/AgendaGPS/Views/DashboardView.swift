@@ -26,7 +26,7 @@ struct DashboardView: View {
 
     // 3. Cálculo de ganancias solo para hoy
     var gananciasDeHoy: Double {
-        citasDeHoy.reduce(0) { total, appointment in
+        citasDeHoy.filter { !$0.isCancelled }.reduce(0) { total, appointment in
             total + appointment.price
         }
     }

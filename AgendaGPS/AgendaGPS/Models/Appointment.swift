@@ -18,7 +18,7 @@ struct Appointment: Identifiable, Codable {
     var treatments: AppointmentTreatments? = nil // Lo que se aplicó (solo iOS)
     var colorFormula: ColorFormula? = nil // Fórmula de colorimetría (solo iOS)
     var confirmationId: String? = nil // Enlace para que la clienta confirme (colección confirmations)
-    var isConfirmed = false // No se guarda: se completa con la respuesta de la clienta
+    var clientAnswer: String? = nil // No se guarda: confirmed, reschedule o cancelled, según responda la clienta
     var stampClientId: String? = nil // Clienta que recibió el sello de esta cita (solo iOS)
 
     // Nombres de los campos en Firestore (formato de Android)
@@ -109,6 +109,9 @@ extension Appointment {
 
     var isCompleted: Bool { status == Self.completedStatus }
     var isCancelled: Bool { status == Self.cancelledStatus }
+
+    var isConfirmed: Bool { clientAnswer == "confirmed" }
+    var wantsReschedule: Bool { clientAnswer == "reschedule" }
 
     /// Citas pendientes de hoy en adelante: las únicas en las que importa si confirmó
     var needsConfirmation: Bool {

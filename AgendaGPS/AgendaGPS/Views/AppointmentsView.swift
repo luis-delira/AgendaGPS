@@ -72,7 +72,7 @@ struct AppointmentsView: View {
                                                 HStack {
                                                     Image(systemName: "clock")
                                                     Text(appointment.timeRange)
-                                                    if appointment.needsConfirmation {
+                                                    if appointment.needsConfirmation || appointment.isCancelled {
                                                         Spacer()
                                                         ConfirmationLabel(appointment: appointment)
                                                     }

@@ -11,8 +11,8 @@ class AppointmentsViewModel: ObservableObject {
     // Citas tal como llegan de Firestore (Android no guarda el nombre de la clienta)
     private var storedAppointments: [Appointment] = []
     private var clientsById: [String: Client] = [:]
-    // Fecha de cada cita ya confirmada por la clienta, por token
-    private var confirmedDates: [String: Date] = [:]
+    // Respuesta de la clienta y fecha de la cita a la que respondió, por token
+    private var clientAnswers: [String: (status: String, date: Date)] = [:]
     
     private var db: Firestore {
         Firestore.firestore()
@@ -57,9 +57,10 @@ class AppointmentsViewModel: ObservableObject {
             } else if enriched.clientName.isEmpty {
                 enriched.clientName = "Clienta"
             }
-            // Si la cita cambió de fecha después de confirmarse, la confirmación ya no vale
-            if let token = appointment.confirmationId, let date = confirmedDates[token] {
-                enriched.isConfirmed = abs(date.timeIntervalSince(appointment.date)) < 60
+            // Si la cita cambió de fecha después de responder, la respuesta ya no vale
+            if let token = appointment.confirmationId, let answer = clientAnswers[token],
+               abs(answer.date.timeIntervalSince(appointment.date)) < 60 {
+                enriched.clientAnswer = answer.status
             }
             return enriched
         }
@@ -81,18 +82,23 @@ class AppointmentsViewModel: ObservableObject {
                         print("Error al cargar las confirmaciones: \(error.localizedDescription)")
                         return
                     }
-                    self.confirmedDates = Dictionary(uniqueKeysWithValues: (snapshot?.documents ?? []).compactMap { document in
-                        guard document.get("status") as? String == "confirmed",
+                    self.clientAnswers = Dictionary(uniqueKeysWithValues: (snapshot?.documents ?? []).compactMap { document in
+                        guard let status = document.get("status") as? String, status != "pending",
                               let date = document.get("date") as? Timestamp else { return nil }
-                        return (document.documentID, date.dateValue())
+                        return (document.documentID, (status, date.dateValue()))
                     })
                     self.rebuildAppointments()
+                    self.applyClientCancellations()
                     if let snapshot, !snapshot.metadata.isFromCache {
-                        let notices = snapshot.documents.filter { $0.get("status") as? String == "confirmed" }.map {
-                            NotificationManager.Notice(
-                                id: $0.documentID,
-                                title: "✅ \($0.get("firstName") as? String ?? "Una clienta") confirmó su cita",
-                                body: "\($0.get("serviceName") as? String ?? "Cita"): \($0.get("dateText") as? String ?? "")"
+                        let notices = snapshot.documents.compactMap { document -> NotificationManager.Notice? in
+                            let status = document.get("status") as? String ?? ""
+                            let titles = ["confirmed": ("✅", "confirmó su cita"), "reschedule": ("🔁", "pide reagendar su cita"), "cancelled": ("❌", "canceló su cita")]
+                            guard let (icon, action) = titles[status] else { return nil }
+                            return NotificationManager.Notice(
+                                // Si confirma y luego cambia de idea, es un aviso distinto
+                                id: status == "confirmed" ? document.documentID : "\(document.documentID)-\(status)",
+                                title: "\(icon) \(document.get("firstName") as? String ?? "Una clienta") \(action)",
+                                body: "\(document.get("serviceName") as? String ?? "Cita"): \(document.get("dateText") as? String ?? "")"
                             )
                         }
                         NotificationManager.shared.announceNew(notices, kind: "confirmada", userId: self.userId)
@@ -135,6 +141,7 @@ class AppointmentsViewModel: ObservableObject {
                     }
                 }
                 self.rebuildAppointments()
+                self.applyClientCancellations()
             }
         }
     }
@@ -213,6 +220,35 @@ class AppointmentsViewModel: ObservableObject {
         }
     }
     
+    /// Cancela la cita o la vuelve a dejar pendiente. En ambos casos el enlace que tenía la
+    /// clienta deja de valer, salvo si fue ella quien canceló.
+    func setCancelled(_ cancelled: Bool, appointmentId: String, byClient: Bool = false) {
+        let batch = db.batch()
+        var fields: [String: Any] = ["status": cancelled ? Appointment.cancelledStatus : Appointment.scheduledStatus]
+        if !byClient, let token = storedAppointments.first(where: { $0.id == appointmentId })?.confirmationId {
+            batch.deleteDocument(confirmationsCollection.document(token))
+            fields["confirmationId"] = FieldValue.delete()
+        }
+        batch.updateData(fields, forDocument: appointmentsCollection.document(appointmentId))
+        batch.commit { error in
+            if let error {
+                print("Error al cancelar la cita: \(error.localizedDescription)")
+            }
+        }
+        if cancelled {
+            NotificationManager.shared.cancelarNotificacion(id: appointmentId)
+        }
+    }
+    
+    /// Citas que la clienta canceló desde el enlace
+    private func applyClientCancellations() {
+        for appointment in appointments where appointment.clientAnswer == "cancelled" && !appointment.isCompleted && !appointment.isCancelled {
+            if let id = appointment.id {
+                setCancelled(true, appointmentId: id, byClient: true)
+            }
+        }
+    }
+    
     func deleteAppointment(at offsets: IndexSet) {
         for index in offsets {
             guard let appointmentId = appointments[index].id else { continue }
@@ -246,7 +282,8 @@ class AppointmentsViewModel: ObservableObject {
                 finish(error.map { .failure(SurveyError(message: SurveysViewModel.message(for: $0))) } ?? .success(link(token)))
             } }
 
-            if let existing = appointment.confirmationId {
+            // Si ya pidió reagendar o canceló, necesita un enlace nuevo
+            if let existing = appointment.confirmationId, appointment.clientAnswer == nil || appointment.isConfirmed {
                 // Puede venir de un intento sin conexión: esperamos a que esté en el servidor
                 return self.db.waitForPendingWrites(completion: handle(existing))
             }
@@ -261,6 +298,9 @@ class AppointmentsViewModel: ObservableObject {
                 "status": "pending",
                 "createdAt": FieldValue.serverTimestamp()
             ], forDocument: self.confirmationsCollection.document(token))
+            if let previous = appointment.confirmationId {
+                batch.deleteDocument(self.confirmationsCollection.document(previous))
+            }
             batch.updateData(["confirmationId": token], forDocument: self.appointmentsCollection.document(id))
             batch.commit(completion: handle(token))
         }

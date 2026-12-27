@@ -18,6 +18,7 @@
   dd { margin: 0 0 12px; font-size: 20px; font-weight: 700; color: var(--rosa); overflow-wrap: anywhere; }
   dd:last-child { margin: 0; }
   button { width: 100%; padding: 18px; border: 0; border-radius: 16px; background: var(--rosa); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  button.secundario { margin-top: 12px; border: 2px solid var(--rosa-suave); background: #fff; color: var(--rosa); }
   button:disabled { opacity: .6; cursor: default; }
   button:focus-visible { outline: 3px solid var(--rosa); outline-offset: 3px; }
   #error { margin: 16px 0 0; color: #A3152B; font-weight: 600; }
@@ -35,10 +36,12 @@
     <dt>Fecha</dt><dd id="fecha"></dd>
   </dl>
   <button id="confirmar" type="button" hidden>Confirmar cita</button>
+  <button id="reagendar" class="secundario" type="button" hidden>Reagendar cita</button>
+  <button id="cancelar" class="secundario" type="button" hidden>Cancelar cita</button>
   <button id="reintentar" type="button" hidden>Reintentar</button>
   <p id="error" role="alert" hidden></p>
   <noscript><p>Activa JavaScript en tu navegador para confirmar tu cita.</p></noscript>
 </main>
-<script src="confirmar.js?v=1"></script>
+<script src="confirmar.js?v=2"></script>
 </body>
 </html>

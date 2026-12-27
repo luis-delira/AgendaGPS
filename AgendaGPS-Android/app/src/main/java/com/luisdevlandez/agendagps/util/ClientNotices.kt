@@ -21,7 +21,7 @@ import com.luisdevlandez.agendagps.data.SurveyAnswers
 import java.util.Date
 import java.util.concurrent.TimeUnit
 
-/** Avisos de respuestas de las clientas: cita confirmada y encuesta respondida. */
+/** Avisos de respuestas de las clientas: respuesta a una cita y encuesta respondida. */
 object ClientNotices {
     enum class Kind(val collection: String, val dateField: String) {
         CONFIRMED("confirmations", "confirmedAt"), ANSWERED("surveys", "answeredAt")
@@ -34,10 +34,20 @@ object ClientNotices {
     private fun store(context: Context) = context.getSharedPreferences("avisos", Context.MODE_PRIVATE)
 
     private fun notice(kind: Kind, document: DocumentSnapshot): Notice? = when (kind) {
-        Kind.CONFIRMED -> if (document.getString("status") != "confirmed") null else Notice(
-            document.id, "✅ ${document.getString("firstName")} confirmó su cita",
-            "${document.getString("serviceName")}: ${document.getString("dateText")}",
-        )
+        Kind.CONFIRMED -> {
+            val status = document.getString("status")
+            val name = document.getString("firstName")
+            when (status) {
+                "confirmed" -> "✅ $name confirmó su cita"
+                "reschedule" -> "🔁 $name pide reagendar su cita"
+                "cancelled" -> "❌ $name canceló su cita"
+                else -> null
+            }?.let {
+                // Si confirma y luego cambia de idea, es un aviso distinto
+                val id = if (status == "confirmed") document.id else "${document.id}-$status"
+                Notice(id, it, "${document.getString("serviceName")}: ${document.getString("dateText")}")
+            }
+        }
         Kind.ANSWERED -> Survey.from(document.id, document.data.orEmpty()).takeIf { it.isAnswered }?.let {
             Notice(it.id, "${SurveyAnswers.face(it.answers!!.attention)} ${it.firstName} respondió tu encuesta", "${it.serviceName}. Mira sus respuestas en Resumen.")
         }

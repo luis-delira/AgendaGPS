@@ -51,5 +51,29 @@ service cloud.firestore {
         && request.resource.data.answeredAt == request.time
         && respuestasValidas(request.resource.data.answers);
     }
+
+    // --- Confirmación de citas (apps y página web) ---
+
+    match /confirmations/{token} {
+      // La clienta abre su cita con el token del enlace; no puede listar las demás
+      allow get: if true;
+
+      allow list: if request.auth != null && resource.data.ownerId == request.auth.uid;
+      // resource == null: borrar una que ya no existe no debe impedir borrar la cita
+      allow delete: if request.auth != null
+        && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow create: if request.auth != null
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.date is timestamp
+        && request.resource.data.keys().hasOnly(['ownerId', 'firstName', 'serviceName', 'date', 'dateText', 'status', 'createdAt']);
+
+      // La clienta solo puede pasar de pendiente a confirmada, y antes de la cita
+      allow update: if resource.data.status == 'pending'
+        && request.resource.data.status == 'confirmed'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'confirmedAt'])
+        && request.resource.data.confirmedAt == request.time
+        && request.time < resource.data.date;
+    }
   }
 }

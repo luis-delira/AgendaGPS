@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Confirma tu cita</title>
+<style>
+  :root { --rosa: #C73870; --rosa-suave: #FABFD4; --fondo: #FCF0F5; --texto: #5C3F4B; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: linear-gradient(var(--fondo), #fff); color: var(--texto);
+         font: 17px/1.45 ui-rounded, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 480px; margin: 0 auto; padding: 48px 16px; text-align: center; }
+  h1 { color: var(--rosa); font-size: 28px; line-height: 1.2; margin: 0 0 12px; text-wrap: balance; overflow-wrap: anywhere; }
+  p { margin: 0 0 24px; overflow-wrap: anywhere; }
+  dl { margin: 0 0 24px; padding: 20px; border: 1px solid var(--rosa-suave); border-radius: 16px; background: #fff; }
+  dt { font-size: 14px; }
+  dd { margin: 0 0 12px; font-size: 20px; font-weight: 700; color: var(--rosa); overflow-wrap: anywhere; }
+  dd:last-child { margin: 0; }
+  button { width: 100%; padding: 18px; border: 0; border-radius: 16px; background: var(--rosa); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
+  button:focus-visible { outline: 3px solid var(--rosa); outline-offset: 3px; }
+  #error { margin: 16px 0 0; color: #A3152B; font-weight: 600; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div aria-live="polite">
+    <h1 id="titulo">Cargando tu cita…</h1>
+    <p id="texto"></p>
+  </div>
+  <dl id="cita" hidden>
+    <dt>Servicio</dt><dd id="servicio"></dd>
+    <dt>Fecha</dt><dd id="fecha"></dd>
+  </dl>
+  <button id="confirmar" type="button" hidden>Confirmar cita</button>
+  <button id="reintentar" type="button" hidden>Reintentar</button>
+  <p id="error" role="alert" hidden></p>
+  <noscript><p>Activa JavaScript en tu navegador para confirmar tu cita.</p></noscript>
+</main>
+<script src="confirmar.js?v=1"></script>
+</body>
+</html>

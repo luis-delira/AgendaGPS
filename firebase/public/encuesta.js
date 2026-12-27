@@ -19,7 +19,7 @@
     $('reintentar').hidden = !reintentar;
   }
 
-  const yaRespondida = () => avisar('¡Gracias! 💖', 'Ya recibimos tus respuestas de esta encuesta.');
+  const yaRespondida = () => avisar('¡Gracias! 💖', 'Ya recibí tus respuestas de esta encuesta.');
   const noDisponible = () => avisar('Esta encuesta no está disponible', 'Revisa que el enlace esté completo o pide que te lo envíen de nuevo.');
 
   async function cargar() {
@@ -37,13 +37,13 @@
       const servicio = campos.serviceName?.stringValue;
       $('saludo').textContent = nombre ? `¡Hola, ${nombre}!` : '¡Hola!';
       $('intro').textContent = servicio
-        ? `Cuéntanos cómo te fue con tu servicio: ${servicio}.`
-        : 'Cuéntanos cómo te fue en tu visita.';
+        ? `Cuéntame cómo te fue con tu servicio: ${servicio}.`
+        : 'Cuéntame cómo te fue en tu visita.';
       $('aviso').hidden = true;
       formulario.hidden = false;
     } catch (error) {
       console.error(error);
-      avisar('No pudimos cargar tu encuesta', 'Revisa tu conexión a internet e inténtalo de nuevo.', true);
+      avisar('No se pudo cargar tu encuesta', 'Revisa tu conexión a internet e inténtalo de nuevo.', true);
     }
   }
 
@@ -92,10 +92,10 @@
       // 403: las reglas ya no la aceptan, casi siempre porque se respondió en otra pestaña
       if (respuesta.status === 403) return cargar();
       if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
-      avisar('¡Gracias por tu opinión! 💖', 'Tus respuestas nos ayudan a mejorar. ¡Te esperamos pronto!');
+      avisar('¡Gracias por tu opinión! 💖', 'Tus respuestas me ayudan a mejorar. ¡Te espero pronto!');
     } catch (error) {
       console.error(error);
-      mostrarError('No pudimos enviar tus respuestas. Revisa tu conexión e inténtalo de nuevo.');
+      mostrarError('No se pudieron enviar tus respuestas. Revisa tu conexión e inténtalo de nuevo.');
     } finally {
       boton.disabled = false;
       boton.textContent = 'Enviar respuestas';

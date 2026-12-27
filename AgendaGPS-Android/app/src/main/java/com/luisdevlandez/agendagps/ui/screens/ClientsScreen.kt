@@ -56,7 +56,7 @@ import com.luisdevlandez.agendagps.data.Client
 import com.luisdevlandez.agendagps.data.ClientDraft
 import com.luisdevlandez.agendagps.data.MessageGroup
 import com.luisdevlandez.agendagps.data.SalonViewModel
-import com.luisdevlandez.agendagps.data.matching
+import com.luisdevlandez.agendagps.data.matchingNameOrPhone
 import com.luisdevlandez.agendagps.data.trimmedOrNull
 import com.luisdevlandez.agendagps.ui.SalonRoutes
 import com.luisdevlandez.agendagps.ui.components.Avatar
@@ -84,7 +84,7 @@ fun ClientsScreen(salon: SalonViewModel, go: SalonRoutes) {
     val clients by salon.clients.collectAsStateWithLifecycle()
     val profiles by salon.photos.profiles.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
-    val shown = remember(clients, query) { clients.orEmpty().matching(query) }
+    val shown = remember(clients, query) { clients.orEmpty().matchingNameOrPhone(query) }
 
     GirlyBackground {
         Column {
@@ -117,7 +117,7 @@ fun ClientsScreen(salon: SalonViewModel, go: SalonRoutes) {
 private fun SearchField(query: String, onChange: (String) -> Unit) {
     OutlinedTextField(
         query, onChange, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        placeholder = { Text("Buscar por nombre", color = Girly.SoftText) },
+        placeholder = { Text("Buscar por nombre o teléfono", color = Girly.SoftText) },
         leadingIcon = { Icon(Icons.Filled.Search, null, tint = Girly.SoftText) },
         trailingIcon = {
             if (query.isNotEmpty()) IconButton(onClick = { onChange("") }) { Icon(Icons.Filled.Close, "Borrar búsqueda", tint = Girly.SoftText) }

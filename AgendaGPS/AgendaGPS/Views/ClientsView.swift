@@ -8,7 +8,7 @@ struct ClientsView: View {
     @State private var showingMessages = false
 
     private var filteredClients: [Client] {
-        viewModel.clients.matching(name: searchText)
+        viewModel.clients.matching(nameOrPhone: searchText)
     }
 
     var body: some View {
@@ -121,7 +121,7 @@ struct ClientsView: View {
                 }
             }
             .navigationTitle("Clientas")
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Buscar por nombre")
+            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Buscar por nombre o teléfono")
             .autocorrectionDisabled()
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {

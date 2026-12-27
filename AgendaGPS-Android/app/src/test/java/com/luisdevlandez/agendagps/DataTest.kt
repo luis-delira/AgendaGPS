@@ -28,6 +28,8 @@ class DataTest {
         fun both(q: String) = two.matchingNameOrPhone(q).map { it.name }
         assertEquals(listOf("Ana 2"), both("449 123")); assertEquals(listOf("Eva"), both("eva")); assertEquals(2, both("").size)
         assertTrue(both("999").isEmpty())
+        listOf("4567", "(449) 123-45", "+52 449 123 4567", "1234567").forEach { assertEquals(it, listOf("Ana 2"), both(it)) }
+        assertEquals(listOf("Ana 2"), both("ana 2")); assertTrue(both("eva 5").isEmpty()) // Con letras no busca en el teléfono
     }
 
     @Test fun leeClientaDeIosYDeAndroidAnterior() {

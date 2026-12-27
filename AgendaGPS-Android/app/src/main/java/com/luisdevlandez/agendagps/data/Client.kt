@@ -70,9 +70,12 @@ fun List<Client>.matching(query: String): List<Client> {
     return filter { client -> client.name.folded().let { name -> words.all { it in name } } }
 }
 
-/** Igual, pero también busca en los dígitos del teléfono. */
+/**
+ * Igual, pero también busca en los dígitos del teléfono, sin importar espacios, guiones, paréntesis
+ * ni el código de país. Si la búsqueda tiene letras, solo cuenta el nombre.
+ */
 fun List<Client>.matchingNameOrPhone(query: String): List<Client> {
-    val digits = query.filter { it.isDigit() }
+    val digits = if (query.any { it.isLetter() }) "" else query.filter { it.isDigit() }.takeLast(10)
     val byName = matching(query).toSet()
     return filter { client -> client in byName || (digits.isNotEmpty() && digits in client.phone.filter { it.isDigit() }) }
 }

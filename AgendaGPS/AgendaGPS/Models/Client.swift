@@ -125,9 +125,10 @@ extension Array where Element == Client {
         }
     }
 
-    /// Igual, pero también busca en los dígitos del teléfono
+    /// Igual, pero también busca en los dígitos del teléfono, sin importar espacios, guiones,
+    /// paréntesis ni el código de país. Si la búsqueda tiene letras, solo cuenta el nombre.
     func matching(nameOrPhone query: String) -> [Client] {
-        let digits = query.filter(\.isNumber)
+        let digits = query.contains(where: \.isLetter) ? "" : String(query.filter(\.isNumber).suffix(10))
         let byName = Set(matching(name: query).map(\.id))
         return filter { client in
             byName.contains(client.id) || (!digits.isEmpty && client.phoneNumber.filter(\.isNumber).contains(digits))

@@ -30,9 +30,9 @@ struct HairDiagnosisSection: View {
                     DiagnosisRow(title: "Tipo de cabello", value: diagnosis.hairType?.label)
                     DiagnosisRow(title: "Largo", value: diagnosis.length?.label)
                     DiagnosisRow(title: "Grosor", value: diagnosis.thickness?.label)
-                    DiagnosisRow(title: "Condición", value: diagnosis.condition?.label)
-                    DiagnosisRow(title: "Tinte, decoloración o alisado",
-                                 value: diagnosis.previousTreatments.isEmpty ? "Ninguno" : diagnosis.previousTreatments.joined(separator: ", "))
+                    DiagnosisRow(title: "Condición", value: diagnosis.conditions.isEmpty ? nil : diagnosis.conditions.map(\.label).joined(separator: ", "))
+                    DiagnosisTextBlock(title: "Tratamientos anteriores",
+                                       text: diagnosis.previousTreatments.isEmpty ? "Ninguno" : diagnosis.previousTreatments.joined(separator: "\n"))
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Procesos químicos anteriores")
@@ -146,22 +146,25 @@ struct HairDiagnosisEditView: View {
                     OptionPicker(selection: $diagnosis.thickness)
                 }
 
-                Section(header: Text("Condición")) {
-                    Picker("Condición", selection: $diagnosis.condition) {
-                        Text("Sin registrar").tag(HairCondition?.none)
-                        ForEach(HairCondition.allCases) { option in
-                            Text(option.label).tag(HairCondition?.some(option))
+                Section(header: Text("Condición"), footer: Text("Puedes elegir varias.")) {
+                    ForEach(HairCondition.allCases) { option in
+                        Button { toggle(option) } label: {
+                            HStack {
+                                Text(option.label).foregroundColor(.primary)
+                                Spacer()
+                                if diagnosis.conditions.contains(option) {
+                                    Image(systemName: "checkmark").foregroundColor(Theme.primaryPink)
+                                }
+                            }
                         }
+                        .accessibilityAddTraits(diagnosis.conditions.contains(option) ? .isSelected : [])
                     }
                 }
 
                 Section(header: Text("Tratamientos anteriores")) {
-                    Toggle("Tinte", isOn: $diagnosis.hasDye)
-                        .tint(Theme.primaryPink)
-                    Toggle("Decoloración", isOn: $diagnosis.hasBleach)
-                        .tint(Theme.primaryPink)
-                    Toggle("Alisado", isOn: $diagnosis.hasStraightening)
-                        .tint(Theme.primaryPink)
+                    treatment("Tinte", isOn: $diagnosis.hasDye, notes: $diagnosis.dyeNotes)
+                    treatment("Decoloración", isOn: $diagnosis.hasBleach, notes: $diagnosis.bleachNotes)
+                    treatment("Alisado", isOn: $diagnosis.hasStraightening, notes: $diagnosis.straighteningNotes)
                 }
 
                 Section(header: Text("Procesos químicos anteriores"),
@@ -213,6 +216,24 @@ struct HairDiagnosisEditView: View {
                     }
                 }
             }
+        }
+    }
+
+    private func toggle(_ option: HairCondition) {
+        if diagnosis.conditions.contains(option) {
+            diagnosis.conditions.removeAll { $0 == option }
+        } else {
+            diagnosis.conditions = HairCondition.allCases.filter { diagnosis.conditions.contains($0) || $0 == option }
+        }
+    }
+
+    @ViewBuilder
+    private func treatment(_ title: String, isOn: Binding<Bool>, notes: Binding<String?>) -> some View {
+        Toggle(title, isOn: isOn)
+            .tint(Theme.primaryPink)
+        if isOn.wrappedValue {
+            TextField("Notas de \(title.lowercased())", text: notes.orEmpty, axis: .vertical)
+                .lineLimit(1...4)
         }
     }
 

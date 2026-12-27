@@ -21,6 +21,7 @@ struct EditAppointmentView: View {
     @State private var confirmingFinish = false
     @State private var isSendingSurvey = false
     @State private var surveyError: String?
+    @State private var isSendingConfirmation = false
     
     // Versión en vivo de la cita, para reflejar al instante si ya se finalizó
     private var currentAppointment: Appointment {
@@ -43,24 +44,27 @@ struct EditAppointmentView: View {
     var body: some View {
         NavigationStack {
             Form {
-                // --- BOTÓN DE WHATSAPP ---
-                // Una cita finalizada ya no necesita recordatorio
-                if !currentAppointment.isCompleted {
+                // --- CONFIRMACIÓN POR WHATSAPP ---
+                if currentAppointment.needsConfirmation {
                     Section {
-                        Button(action: {
-                            viewModel.enviarWhatsApp(appointment: currentAppointment)
-                        }) {
+                        Button(action: sendConfirmation) {
                             HStack {
                                 Spacer()
-                                Image(systemName: "message.fill")
-                                Text("Recordar por WhatsApp")
+                                if isSendingConfirmation {
+                                    ProgressView().tint(.white)
+                                } else {
+                                    Image(systemName: "message.fill")
+                                }
+                                Text("Pedir confirmación por WhatsApp")
                                     .bold()
                                 Spacer()
                             }
                             .foregroundColor(.white)
                         }
                         .listRowBackground(Color.green)
-                        .disabled(!WhatsApp.canSend(to: currentAppointment.clientPhone))
+                        .disabled(!WhatsApp.canSend(to: currentAppointment.clientPhone) || isSendingConfirmation || currentAppointment.date <= Date())
+                        
+                        LabeledContent("Asistencia") { ConfirmationLabel(appointment: currentAppointment) }
                     }
                 }
                 
@@ -110,7 +114,7 @@ struct EditAppointmentView: View {
                 avisar30m = pendientes.avisar30m
             }
             .navigationBarTitleDisplayMode(.inline)
-            .alert("No se pudo enviar la encuesta", isPresented: Binding(
+            .alert("No se pudo preparar el enlace", isPresented: Binding(
                 get: { surveyError != nil },
                 set: { if !$0 { surveyError = nil } }
             )) {
@@ -270,7 +274,7 @@ struct EditAppointmentView: View {
                     LabeledContent("Durante la cita", value: comfort.title)
                 }
                 surveyComment("Lo que más le gustó", answers.gusto)
-                surveyComment("Le gustaría que mejoráramos", answers.mejorar)
+                surveyComment("Le gustaría que mejorara", answers.mejorar)
             } else {
                 Button(action: sendSurvey) {
                     HStack {
@@ -311,6 +315,20 @@ struct EditAppointmentView: View {
         avisar30m = false
     }
     
+    private func sendConfirmation() {
+        let target = currentAppointment
+        isSendingConfirmation = true
+        viewModel.prepareConfirmation(for: target) { result in
+            isSendingConfirmation = false
+            switch result {
+            case .success(let link):
+                WhatsApp.send(WhatsApp.confirmationMessage(for: target, link: link), to: target.clientPhone)
+            case .failure(let error):
+                surveyError = error.message
+            }
+        }
+    }
+    
     private func sendSurvey() {
         let target = currentAppointment
         isSendingSurvey = true
@@ -327,7 +345,7 @@ struct EditAppointmentView: View {
     }
 }
 
-private extension Binding where Value == String? {
+extension Binding where Value == String? {
     /// Permite editar un texto opcional en un campo de texto
     var orEmpty: Binding<String> {
         Binding<String>(get: { wrappedValue ?? "" }, set: { wrappedValue = $0 })

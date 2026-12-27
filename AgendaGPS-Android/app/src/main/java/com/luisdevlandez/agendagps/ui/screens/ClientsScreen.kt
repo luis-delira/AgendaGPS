@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.luisdevlandez.agendagps.data.Client
 import com.luisdevlandez.agendagps.data.ClientDraft
+import com.luisdevlandez.agendagps.data.MessageGroup
 import com.luisdevlandez.agendagps.data.SalonViewModel
 import com.luisdevlandez.agendagps.data.matching
 import com.luisdevlandez.agendagps.data.trimmedOrNull
@@ -87,6 +89,7 @@ fun ClientsScreen(salon: SalonViewModel, go: SalonRoutes) {
     GirlyBackground {
         Column {
             ScreenTitle("Clientas") {
+                IconButton(onClick = { go.messages(MessageGroup.ALL) }) { Icon(Icons.Filled.Email, "Mensajes por grupo", tint = Girly.Pink) }
                 IconButton(onClick = go::newClient) { Icon(Icons.Filled.AddCircle, "Nueva clienta", tint = Girly.Pink) }
             }
             if (!clients.isNullOrEmpty()) SearchField(query) { query = it }
@@ -137,9 +140,9 @@ private fun ClientCard(client: Client, photo: String?, onOpen: () -> Unit, onLoy
             Text(client.phone, style = MaterialTheme.typography.bodyMedium, color = Girly.SoftText)
             client.birthday?.let {
                 if (client.isBirthdayToday) {
-                    Text("🎂 ¡Hoy!", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Girly.Pink)
+                    Text(listOfNotNull("🎂 ¡Hoy!", client.ageText).joinToString(" · "), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Girly.Pink)
                 } else {
-                    Text("🎁 ${Formats.date(it)}", style = MaterialTheme.typography.bodySmall, color = Girly.SoftText)
+                    Text(listOfNotNull("🎁 ${Formats.date(it)}", client.ageText).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Girly.SoftText)
                 }
             }
         }

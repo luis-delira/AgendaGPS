@@ -47,6 +47,7 @@ class AuthViewModel: ObservableObject {
     func cerrarSesion() {
         do {
             try Auth.auth().signOut()
+            NotificationManager.shared.cancelMonthlyBirthdays()
         } catch {
             print("Error al cerrar sesión: \(error.localizedDescription)")
         }

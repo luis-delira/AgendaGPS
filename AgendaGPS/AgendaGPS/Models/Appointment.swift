@@ -17,6 +17,8 @@ struct Appointment: Identifiable, Codable {
     var surveyId: String? = nil // Encuesta de satisfacción de esta cita (solo iOS)
     var treatments: AppointmentTreatments? = nil // Lo que se aplicó (solo iOS)
     var colorFormula: ColorFormula? = nil // Fórmula de colorimetría (solo iOS)
+    var confirmationId: String? = nil // Enlace para que la clienta confirme (colección confirmations)
+    var isConfirmed = false // No se guarda: se completa con la respuesta de la clienta
     var stampClientId: String? = nil // Clienta que recibió el sello de esta cita (solo iOS)
 
     // Nombres de los campos en Firestore (formato de Android)
@@ -33,6 +35,7 @@ struct Appointment: Identifiable, Codable {
         case treatments
         case colorFormula
         case stampClientId
+        case confirmationId
     }
 
     init(id: String? = nil, clientId: String, clientName: String = "", clientPhone: String? = nil,
@@ -68,11 +71,12 @@ struct Appointment: Identifiable, Codable {
         surveyId = (try? c.decodeIfPresent(String.self, forKey: .surveyId)).nilIfEmpty
         treatments = try? c.decodeIfPresent(AppointmentTreatments.self, forKey: .treatments)
         colorFormula = try? c.decodeIfPresent(ColorFormula.self, forKey: .colorFormula)
+        confirmationId = (try? c.decodeIfPresent(String.self, forKey: .confirmationId)).nilIfEmpty
         stampClientId = (try? c.decodeIfPresent(String.self, forKey: .stampClientId)).nilIfEmpty
     }
 
     func encode(to encoder: Encoder) throws {
-        // status, surveyId y stampClientId no se escriben aquí: se actualizan aparte, con su acción
+        // status, surveyId, confirmationId y stampClientId no se escriben aquí: se actualizan aparte, con su acción
         var c = encoder.container(keyedBy: CodingKeys.self)
         if let id, let numericId = Int(id) {
             try c.encode(numericId, forKey: .numericId)
@@ -96,7 +100,7 @@ extension Appointment {
     // Campos que maneja la app de iOS (se usan para actualizar sin borrar los demás,
     // como status, promotion o las fotos de antes/después que guarda Android)
     static let firestoreFields = CodingKeys.allCases
-        .filter { ![.status, .surveyId, .stampClientId].contains($0) }
+        .filter { ![.status, .surveyId, .confirmationId, .stampClientId].contains($0) }
         .map(\.rawValue)
 
     static let scheduledStatus = "Scheduled"
@@ -105,6 +109,11 @@ extension Appointment {
 
     var isCompleted: Bool { status == Self.completedStatus }
     var isCancelled: Bool { status == Self.cancelledStatus }
+
+    /// Citas pendientes de hoy en adelante: las únicas en las que importa si confirmó
+    var needsConfirmation: Bool {
+        !isCompleted && !isCancelled && date >= Calendar.current.startOfDay(for: Date())
+    }
 
     /// Sello que se suma al finalizar la cita (+1) o se quita al dejarla pendiente (-1).
     /// Cada cita da un sello como máximo. Devuelve nil si la tarjeta no cambia: ya está

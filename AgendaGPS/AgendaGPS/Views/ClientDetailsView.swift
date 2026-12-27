@@ -76,6 +76,10 @@ struct ClientDetailsView: View {
                                 Text(birthday, format: .dateTime.day().month().year())
                                     .font(.body)
                                     .foregroundColor(Theme.deepRose)
+                                if let age = currentClient.ageText {
+                                    Text("· \(age)")
+                                        .foregroundColor(Theme.softText)
+                                }
                                 Spacer()
                                 if currentClient.isBirthdayToday {
                                     Text("🎂 ¡Hoy!")

@@ -14,6 +14,7 @@ data class Survey(
     val firstName: String,
     val serviceName: String,
     val status: String,
+    val createdAt: Long? = null,
     val answeredAt: Long? = null,
     val answers: SurveyAnswers? = null,
 ) {
@@ -28,6 +29,7 @@ data class Survey(
             firstName = f.text("firstName").orEmpty(),
             serviceName = f.text("serviceName").orEmpty(),
             status = f.text("status").orEmpty(),
+            createdAt = f.millis("createdAt"),
             answeredAt = f.millis("answeredAt"),
             answers = f.map("answers")?.let(SurveyAnswers::from),
         )
@@ -52,7 +54,7 @@ data class SurveyAnswers(
     enum class Comfort(val value: String, val title: String) {
         PAMPERED("consentida", "Muy cómoda y consentida"),
         COMFORTABLE("comoda", "Cómoda"),
-        COULD_IMPROVE("podriaMejorar", "Hay algo que podríamos mejorar"),
+        COULD_IMPROVE("podriaMejorar", "Hay algo que podrías mejorar"),
     }
 
     companion object {

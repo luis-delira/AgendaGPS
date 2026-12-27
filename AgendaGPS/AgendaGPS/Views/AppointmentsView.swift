@@ -72,6 +72,10 @@ struct AppointmentsView: View {
                                                 HStack {
                                                     Image(systemName: "clock")
                                                     Text(appointment.timeRange)
+                                                    if appointment.needsConfirmation {
+                                                        Spacer()
+                                                        ConfirmationLabel(appointment: appointment)
+                                                    }
                                                     if appointment.isCompleted {
                                                         Spacer()
                                                         Label("Finalizada", systemImage: "checkmark.seal.fill")

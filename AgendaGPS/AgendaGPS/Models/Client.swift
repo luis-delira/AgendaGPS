@@ -83,6 +83,14 @@ extension Client {
         loyaltyStamps ?? 0
     }
 
+    /// "34 años", o nil si no hay fecha de nacimiento o el año no se indicó (es el actual)
+    var ageText: String? {
+        guard let birthday,
+              let age = Calendar.current.dateComponents([.year], from: Calendar.current.startOfDay(for: birthday), to: Date()).year,
+              age > 0 else { return nil }
+        return age == 1 ? "1 año" : "\(age) años"
+    }
+
     // Indica si hoy es su cumpleaños
     var isBirthdayToday: Bool {
         guard let birthday = birthday else { return false }
@@ -114,6 +122,15 @@ extension Array where Element == Client {
         guard !words.isEmpty else { return self }
         return filter { client in
             words.allSatisfy { client.name.localizedStandardContains($0) }
+        }
+    }
+
+    /// Igual, pero también busca en los dígitos del teléfono
+    func matching(nameOrPhone query: String) -> [Client] {
+        let digits = query.filter(\.isNumber)
+        let byName = Set(matching(name: query).map(\.id))
+        return filter { client in
+            byName.contains(client.id) || (!digits.isEmpty && client.phoneNumber.filter(\.isNumber).contains(digits))
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.luisdevlandez.agendagps.data
 
+import java.time.LocalDate
+
 /** Cita. Se guarda en `users/{uid}/appointments/{id}`, compartida con la app de iOS. */
 data class Appointment(
     val id: String,
@@ -15,10 +17,16 @@ data class Appointment(
     val surveyId: String? = null,
     val treatments: Treatments? = null,
     val colorFormula: ColorFormula? = null,
+    val confirmationId: String? = null, // Enlace para que la clienta confirme (colección confirmations)
+    val isConfirmed: Boolean = false,   // No se guarda: se completa con la respuesta de la clienta
     val stampClientId: String? = null, // Clienta que recibió el sello de esta cita
 ) {
     val isCompleted get() = status == COMPLETED
     val isCancelled get() = status == CANCELLED
+
+    /** Citas pendientes de hoy en adelante: las únicas en las que importa si confirmó */
+    val needsConfirmation: Boolean
+        get() = !isCompleted && !isCancelled && date.toLocalDate() >= LocalDate.now()
 
     /** Hora de término, solo si es posterior al inicio */
     val validEndDate: Long? get() = endDate?.takeIf { it > date }
@@ -62,6 +70,7 @@ data class Appointment(
                 surveyId = f.text("surveyId"),
                 treatments = f.map("treatments")?.let(Treatments::from),
                 colorFormula = f.map("colorFormula")?.let(ColorFormula::from),
+                confirmationId = f.text("confirmationId"),
                 stampClientId = f.idText("stampClientId"),
             )
         }

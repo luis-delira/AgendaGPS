@@ -18,6 +18,7 @@ import com.luisdevlandez.agendagps.MainActivity
 import com.luisdevlandez.agendagps.R
 import com.luisdevlandez.agendagps.data.Appointment
 import com.luisdevlandez.agendagps.data.Client
+import com.luisdevlandez.agendagps.data.MessageGroup
 import com.luisdevlandez.agendagps.data.toLocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +27,7 @@ import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.MonthDay
+import java.time.YearMonth
 import java.time.ZoneId
 
 /**
@@ -129,6 +131,59 @@ object Reminders {
             .first { it > now }
     }
 
+    // MARK: Cumpleañeras del mes
+
+    private const val MONTHLY = "cumpleaneras"
+
+    private fun monthlyStore(context: Context): SharedPreferences =
+        context.getSharedPreferences("cumpleaneras", Context.MODE_PRIVATE)
+
+    /**
+     * Aviso el día 1 de cada mes a las 9:00 con las cumpleañeras. Guarda el texto de cada mes,
+     * porque al sonar la alarma la app puede estar cerrada y sin conexión.
+     */
+    fun updateMonthlyBirthdays(context: Context, clients: List<Client>) {
+        val summaries = (1..12).mapNotNull { month -> MessageGroup.birthdaySummary(month, clients)?.let { "$month" to it } }.toMap()
+        val store = monthlyStore(context)
+        if (summaries == store.all.filterKeys { it != "at" }) return
+        val at = store.getLong("at", 0).takeIf { it > 0 } ?: nextFirstOfMonth()
+        store.edit {
+            clear()
+            summaries.forEach { (month, text) -> putString(month, text) }
+            if (summaries.isNotEmpty()) putLong("at", at)
+        }
+        if (summaries.isEmpty()) {
+            context.getSystemService(AlarmManager::class.java).cancel(alarmIntent(context, MONTHLY))
+        } else {
+            setAlarm(context, MONTHLY, at)
+        }
+    }
+
+    /** Si el teléfono estuvo apagado el día 1, avisa al encenderlo, siempre que siga siendo ese mes. */
+    private fun checkMonthly(context: Context) {
+        val store = monthlyStore(context)
+        val at = store.getLong("at", 0).takeIf { it > 0 } ?: return
+        val now = System.currentTimeMillis()
+        if (at > now) return setAlarm(context, MONTHLY, at)
+
+        val month = at.toLocalDate()
+        val summary = store.getString("${month.monthValue}", null)
+        if (summary != null && YearMonth.from(month) == YearMonth.now()) {
+            val title = "🎂 Cumpleañeras de ${Formats.monthName(month.monthValue)}"
+            val body = "$summary. Toca para felicitarlas."
+            DeliveredNotifications.add(context, MONTHLY, title, body)
+            show(context, MONTHLY, title, body, Intent(context, MainActivity::class.java).putExtra(MainActivity.OPEN_BIRTHDAYS, true))
+        }
+        val next = nextFirstOfMonth()
+        store.edit { putLong("at", next) }
+        setAlarm(context, MONTHLY, next)
+    }
+
+    fun nextFirstOfMonth(now: Long = System.currentTimeMillis()): Long =
+        generateSequence(YearMonth.from(now.toLocalDate())) { it.plusMonths(1) }
+            .map { it.atDay(1).atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
+            .first { it > now }
+
     // MARK: Alarmas
 
     private fun startOfDay(day: LocalDate): Long = day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -162,10 +217,13 @@ object Reminders {
 
     /** Suena un recordatorio: se muestra y se quita; los cumpleaños se programan para el año siguiente. */
     fun fire(context: Context, key: String) {
+        if (key == MONTHLY) return checkMonthly(context)
         val reminder = store(context).getString(key, null)?.let(Reminder::from) ?: return
         // Ya se mostró al restaurar y quedó programado para más adelante
         if (reminder.at > System.currentTimeMillis() + MINUTE) return
-        show(context, key, reminder)
+        // Los cumpleaños no se guardan en la pestaña de notificaciones, igual que en iOS
+        if (reminder.birthday == null) DeliveredNotifications.add(context, key, reminder.title, reminder.body)
+        show(context, key, reminder.title, reminder.body, Intent(context, MainActivity::class.java))
         finish(context, key, reminder)
     }
 
@@ -181,6 +239,7 @@ object Reminders {
 
     /** Android olvida las alarmas al reiniciar, al actualizar la app o al detenerla a la fuerza. */
     fun restoreAll(context: Context) {
+        checkMonthly(context)
         val now = System.currentTimeMillis()
         for ((key, value) in store(context).all) {
             val reminder = (value as? String)?.let(Reminder::from) ?: continue
@@ -192,23 +251,27 @@ object Reminders {
         }
     }
 
-    private fun show(context: Context, key: String, reminder: Reminder) {
-        // Los cumpleaños no se guardan en la pestaña de notificaciones, igual que en iOS
-        if (reminder.birthday == null) DeliveredNotifications.add(context, key, reminder.title, reminder.body)
+    /** Aviso inmediato, que también queda en la pestaña "Notificaciones". */
+    fun showNow(context: Context, key: String, title: String, body: String) {
+        DeliveredNotifications.add(context, key, title, body)
+        show(context, key, title, body, Intent(context, MainActivity::class.java))
+    }
 
+    private fun show(context: Context, key: String, title: String, body: String, target: Intent) {
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
 
         val open = PendingIntent.getActivity(
-            context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+            // Cada destino necesita su propio número, o compartirían el mismo PendingIntent
+            context, if (key == MONTHLY) 1 else 0, target, PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(context.getColor(R.color.rosa))
-            .setContentTitle(reminder.title)
-            .setContentText(reminder.body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(reminder.body))
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(open)
             .setAutoCancel(true)

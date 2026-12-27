@@ -120,6 +120,7 @@ private fun AgendaRow(appointment: Appointment, onClick: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(Icons.Filled.Schedule, null, Modifier.size(14.dp), tint = Girly.Pink)
                 Text(Formats.timeRange(appointment.date, appointment.validEndDate), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Girly.Pink)
+                ConfirmationLabel(appointment)
                 StatusLabel(appointment)
             }
         }

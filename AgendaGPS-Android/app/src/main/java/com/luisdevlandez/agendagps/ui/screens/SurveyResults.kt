@@ -40,10 +40,13 @@ import kotlin.math.roundToInt
 
 /** Sección de Resumen con los resultados de las encuestas de satisfacción. */
 @Composable
-fun SurveyResults(surveys: List<Survey>, error: String?, onRetry: () -> Unit) {
+fun SurveyResults(surveys: List<Survey>, error: String?, onRetry: () -> Unit, onAll: () -> Unit) {
     val stats = remember(surveys) { SurveyStats(surveys) }
     Column(Modifier.padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        SectionHeader("Encuestas", stats.answeredCount, Icons.Filled.Reviews)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { SectionHeader("Encuestas", stats.answeredCount, Icons.Filled.Reviews) }
+            if (stats.sentCount > 0) TextButton(onClick = onAll) { Text("Ver todas", fontWeight = FontWeight.Bold) }
+        }
         when {
             error != null -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Hint(error)
@@ -73,7 +76,7 @@ private fun Charts(stats: SurveyStats) {
         ChartCard("Durante la cita") { Bars(stats.comfort, labelsAbove = true) }
         if (stats.monthly.size > 1) ChartCard("Atención por mes") { MonthlyLine(stats.monthly) }
         Comments("Lo que más les gustó", stats.liked)
-        Comments("Lo que podemos mejorar", stats.toImprove)
+        Comments("Lo que puedo mejorar", stats.toImprove)
     }
 }
 

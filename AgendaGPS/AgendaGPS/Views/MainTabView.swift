@@ -6,6 +6,7 @@ struct MainTabView: View {
     @StateObject private var appointmentsViewModel: AppointmentsViewModel
     @StateObject private var clientsViewModel: ClientsViewModel
     @StateObject private var surveysViewModel: SurveysViewModel
+    @ObservedObject private var notifications = NotificationManager.shared
 
     // userId: uid de Firebase Auth. Los datos se leen de users/{uid}, igual que en Android.
     init(userId: String) {
@@ -49,6 +50,15 @@ struct MainTabView: View {
         // Android no guarda el nombre de la clienta en la cita: lo completamos aquí
         .onReceive(clientsViewModel.$clients) { clients in
             appointmentsViewModel.updateClients(clients)
+            if !clientsViewModel.isLoading {
+                NotificationManager.shared.scheduleMonthlyBirthdays(clients: clients)
+            }
+        }
+        // Al tocar el aviso del día 1 se abren las cumpleañeras del mes
+        .sheet(isPresented: $notifications.openBirthdays) {
+            MessagesView(group: .birthdays)
+                .environmentObject(clientsViewModel)
+                .environmentObject(appointmentsViewModel)
         }
     }
 }

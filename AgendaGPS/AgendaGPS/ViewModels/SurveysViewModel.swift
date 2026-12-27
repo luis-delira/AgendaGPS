@@ -29,7 +29,8 @@ class SurveysViewModel: ObservableObject {
 
         listener = surveysCollection
             .whereField("ownerId", isEqualTo: userId)
-            .addSnapshotListener { [weak self] snapshot, error in
+            // Con metadatos: así también avisa cuando el servidor confirma que no hay cambios
+            .addSnapshotListener(includeMetadataChanges: true) { [weak self] snapshot, error in
                 DispatchQueue.main.async {
                     guard let self else { return }
                     if let error {
@@ -50,6 +51,16 @@ class SurveysViewModel: ObservableObject {
                             return nil
                         }
                     }
+                    if let snapshot, !snapshot.metadata.isFromCache {
+                        let notices = self.surveys.filter(\.isAnswered).map {
+                            NotificationManager.Notice(
+                                id: $0.id,
+                                title: "\(SurveyAnswers.face($0.answers?.atencion ?? 5)) \($0.firstName) respondió tu encuesta",
+                                body: "\($0.serviceName). Mira sus respuestas en Resumen."
+                            )
+                        }
+                        NotificationManager.shared.announceNew(notices, kind: "encuesta", userId: self.userId)
+                    }
                 }
             }
     }
@@ -59,21 +70,37 @@ class SurveysViewModel: ObservableObject {
         return surveys.first { $0.id == id }
     }
 
+    /// Borra la encuesta y la desvincula de su cita, para poder enviar otra.
+    func deleteSurvey(_ survey: Survey, appointmentId: String?) {
+        let batch = db.batch()
+        batch.deleteDocument(surveysCollection.document(survey.id))
+        if let appointmentId {
+            batch.updateData(["surveyId": FieldValue.delete()],
+                             forDocument: db.userDocument(userId).collection("appointments").document(appointmentId))
+        }
+        batch.commit { error in
+            if let error {
+                print("Error al borrar la encuesta: \(error.localizedDescription)")
+            }
+        }
+    }
+
     /// Enlace público de la encuesta. El token va después de "#", así no queda
     /// en los registros del servidor. "v" distingue las preguntas actuales: con otra
     /// dirección, el navegador no puede mostrar una copia guardada de la encuesta anterior.
-    static func link(token: String) -> String {
+    static func link(token: String) -> String { pageLink("encuesta?v=2", token: token) }
+
+    static func pageLink(_ page: String, token: String) -> String {
         let projectId = FirebaseApp.app()?.options.projectID ?? ""
-        return "https://\(projectId).web.app/encuesta?v=2#\(token)"
+        return "https://\(projectId).web.app/\(page)#\(token)"
     }
 
-    /// Crea la encuesta de una cita y devuelve su token cuando el servidor la confirma
-    /// (si se enviara antes, la clienta podría abrir un enlace que aún no existe).
-    /// Si la cita ya tiene encuesta, reutiliza la misma.
-    func prepareSurvey(for appointment: Appointment, completion: @escaping (Result<String, SurveyError>) -> Void) {
-        // Sin conexión, Firestore no responde hasta recuperarla: avisamos a los 10 segundos
+    /// Sin conexión, Firestore no responde hasta recuperarla: avisa a los 10 segundos.
+    /// Entrega un solo resultado, siempre en el hilo principal.
+    static func withTimeout<T>(_ completion: @escaping (Result<T, SurveyError>) -> Void,
+                               work: (@escaping (Result<T, SurveyError>) -> Void) -> Void) {
         var finished = false
-        let finish: (Result<String, SurveyError>) -> Void = { result in
+        let finish: (Result<T, SurveyError>) -> Void = { result in
             DispatchQueue.main.async {
                 guard !finished else { return }
                 finished = true
@@ -83,7 +110,17 @@ class SurveysViewModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
             finish(.failure(SurveyError(message: "No hay conexión con el servidor. Inténtalo de nuevo cuando tengas internet.")))
         }
+        work(finish)
+    }
 
+    /// Crea la encuesta de una cita y devuelve su token cuando el servidor la confirma
+    /// (si se enviara antes, la clienta podría abrir un enlace que aún no existe).
+    /// Si la cita ya tiene encuesta, reutiliza la misma.
+    func prepareSurvey(for appointment: Appointment, completion: @escaping (Result<String, SurveyError>) -> Void) {
+        Self.withTimeout(completion) { self.createSurvey(for: appointment, finish: $0) }
+    }
+
+    private func createSurvey(for appointment: Appointment, finish: @escaping (Result<String, SurveyError>) -> Void) {
         if let existing = appointment.surveyId {
             // Puede venir de un intento sin conexión: esperamos a que esté en el servidor
             db.waitForPendingWrites { error in
@@ -123,15 +160,15 @@ class SurveysViewModel: ObservableObject {
         }
     }
 
-    private static func newToken() -> String {
+    static func newToken() -> String {
         let alphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789")
         return String((0..<32).map { _ in alphabet.randomElement()! })
     }
 
-    private static func message(for error: Error) -> String {
+    static func message(for error: Error) -> String {
         let nsError = error as NSError
         if nsError.domain == FirestoreErrorDomain, nsError.code == FirestoreErrorCode.permissionDenied.rawValue {
-            return "Firestore no permite usar las encuestas todavía. Falta publicar sus reglas de seguridad."
+            return "Firestore no lo permite todavía. Falta publicar sus reglas de seguridad."
         }
         return error.localizedDescription
     }

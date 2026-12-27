@@ -24,6 +24,10 @@ class DataTest {
         assertEquals(listOf("ana López"), search("LOPEZ ana"))
         assertEquals(listOf("Ñandú"), search("nandu"))
         assertTrue(search("xyz").isEmpty())
+        val two = listOf(client("Ana 2").copy(phone = "(449) 123-4567"), client("Eva").copy(id = "2", phone = "5550001"))
+        fun both(q: String) = two.matchingNameOrPhone(q).map { it.name }
+        assertEquals(listOf("Ana 2"), both("449 123")); assertEquals(listOf("Eva"), both("eva")); assertEquals(2, both("").size)
+        assertTrue(both("999").isEmpty())
     }
 
     @Test fun leeClientaDeIosYDeAndroidAnterior() {
@@ -33,7 +37,7 @@ class DataTest {
             "hairDiagnosis" to mapOf("hairType" to "rizado", "condition" to "danado", "length" to "otro", "chemicalProcesses" to listOf("Keratina"), "hasDye" to true),
         ))
         assertEquals(1_000_000_000_000, ios.birthday)
-        assertEquals(HairCondition.DANADO, ios.hairDiagnosis?.condition)
+        assertEquals(listOf(HairCondition.DANADO), ios.hairDiagnosis?.conditions) // Formato anterior: una sola
         assertNull(ios.hairDiagnosis?.length) // Un valor desconocido no impide cargar
         assertEquals(listOf("Tinte"), ios.hairDiagnosis?.previousTreatments)
 
@@ -43,9 +47,38 @@ class DataTest {
     }
 
     @Test fun diagnosticoIdaYVuelta() {
-        val d = HairDiagnosis(HairType.LACIO, HairLength.BRA, HairThickness.FINO, HairCondition.RESECO, listOf("Botox"), hasBleach = true, recommendations = "Mascarilla", updatedAt = 1_700_000_000_000)
+        val d = HairDiagnosis(HairType.LACIO, HairLength.BRA, HairThickness.FINO, listOf(HairCondition.RESECO, HairCondition.POROSO), listOf("Botox"), hasBleach = true, bleachNotes = "Polvo azul", recommendations = "Mascarilla", updatedAt = 1_700_000_000_000)
         assertEquals(d, HairDiagnosis.from(d.toFields()))
         assertFalse("homeProducts" in d.toFields())
+        assertEquals("reseco", d.toFields()["condition"]) // Para versiones sin actualizar
+        assertEquals(listOf("Decoloración: Polvo azul"), d.previousTreatments)
+        assertFalse("bleachNotes" in d.copy(hasBleach = false).toFields())
+        assertTrue(HairDiagnosis.from(mapOf("conditions" to emptyList<String>(), "condition" to "reseco")).conditions.isEmpty())
+    }
+
+    @Test fun gruposDeMensajes() {
+        val zone = ZoneId.systemDefault(); val today = LocalDate.of(2026, 12, 26)
+        fun ms(y: Int, m: Int, d: Int) = LocalDate.of(y, m, d).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        fun c(id: String, name: String, birthday: Long?) = Client(id, name, "4490000000", birthday = birthday)
+        val clients = listOf(c("1", "Ana López", ms(1990, 12, 20)), c("2", "Eva Ruiz", ms(1985, 12, 3)), c("3", "Luz", ms(1999, 1, 5)), c("4", "Mar", null))
+        fun a(client: String, date: Long, status: String? = null) = Appointment("x$date", client, serviceName = "C", price = 1.0, date = date, status = status)
+        val appointments = listOf(a("1", ms(2026, 12, 1)), a("2", ms(2026, 8, 1)), a("3", ms(2027, 1, 9)), a("4", ms(2026, 12, 20), "Cancelled"))
+        fun ids(g: MessageGroup) = g.members(clients, appointments, today).map { it.id }
+        assertEquals(listOf("1", "2", "3", "4"), ids(MessageGroup.ALL))
+        assertEquals(listOf("2", "1"), ids(MessageGroup.BIRTHDAYS)) // Por día
+        assertEquals(listOf("2", "4"), ids(MessageGroup.INACTIVE))  // Sin contar canceladas ni a quien tiene cita próxima
+        assertEquals("Eva (día 3), Ana (día 20)", MessageGroup.birthdaySummary(12, clients))
+        assertNull(MessageGroup.birthdaySummary(5, clients))
+        assertTrue(MessageGroup.birthdaySummary(12, List(6) { clients[0] })!!.endsWith(" y 3 más"))
+        fun h(m: Int, d: Int, h: Int, y: Int = 2026) = LocalDateTime.of(y, m, d, h, 0).atZone(zone).toInstant().toEpochMilli()
+        assertEquals(h(1, 1, 9, 2027), Reminders.nextFirstOfMonth(h(12, 26, 10)))
+        assertEquals(h(12, 1, 9), Reminders.nextFirstOfMonth(h(12, 1, 8)))
+    }
+
+    @Test fun edad() {
+        assertEquals(33, ageOn(LocalDate.of(1992, 12, 27), LocalDate.of(2026, 12, 26)))
+        assertEquals(34, ageOn(LocalDate.of(1992, 12, 27), LocalDate.of(2026, 12, 27)))
+        assertNull(client("Ana").copy(birthday = System.currentTimeMillis()).ageText)
     }
 
     @Test fun leeCitas() {

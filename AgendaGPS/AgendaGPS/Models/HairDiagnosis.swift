@@ -7,18 +7,23 @@ struct HairDiagnosis: Codable, Equatable {
     var hairType: HairType?
     var length: HairLength?
     var thickness: HairThickness?
-    var condition: HairCondition?
+    var conditions: [HairCondition] = []   // Puede tener varias
     var chemicalProcesses: [String] = []   // Procesos químicos anteriores (texto libre)
     var hasDye = false                     // Tinte anterior
     var hasBleach = false                  // Decoloración anterior
     var hasStraightening = false           // Alisado anterior
+    var dyeNotes: String?
+    var bleachNotes: String?
+    var straighteningNotes: String?
     var recommendations: String?           // Recomendaciones realizadas
     var homeProducts: String?              // Productos que utiliza en casa
     var updatedAt: Date?
 
     enum CodingKeys: String, CodingKey {
-        case hairType, length, thickness, condition, chemicalProcesses
-        case hasDye, hasBleach, hasStraightening, recommendations, homeProducts, updatedAt
+        case hairType, length, thickness, conditions, chemicalProcesses
+        case condition // Formato anterior: una sola. Se sigue escribiendo para versiones sin actualizar
+        case hasDye, hasBleach, hasStraightening, dyeNotes, bleachNotes, straighteningNotes
+        case recommendations, homeProducts, updatedAt
     }
 
     init() {}
@@ -29,11 +34,16 @@ struct HairDiagnosis: Codable, Equatable {
         hairType = (try? c.decodeIfPresent(String.self, forKey: .hairType)).flatMap(HairType.init(rawValue:))
         length = (try? c.decodeIfPresent(String.self, forKey: .length)).flatMap(HairLength.init(rawValue:))
         thickness = (try? c.decodeIfPresent(String.self, forKey: .thickness)).flatMap(HairThickness.init(rawValue:))
-        condition = (try? c.decodeIfPresent(String.self, forKey: .condition)).flatMap(HairCondition.init(rawValue:))
+        let saved = (try? c.decodeIfPresent([String].self, forKey: .conditions))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .condition)).map { [$0] } ?? []
+        conditions = HairCondition.allCases.filter { saved.contains($0.rawValue) }
         chemicalProcesses = (try? c.decodeIfPresent([String].self, forKey: .chemicalProcesses)) ?? []
         hasDye = (try? c.decodeIfPresent(Bool.self, forKey: .hasDye)) ?? false
         hasBleach = (try? c.decodeIfPresent(Bool.self, forKey: .hasBleach)) ?? false
         hasStraightening = (try? c.decodeIfPresent(Bool.self, forKey: .hasStraightening)) ?? false
+        dyeNotes = (try? c.decodeIfPresent(String.self, forKey: .dyeNotes)).nilIfEmpty
+        bleachNotes = (try? c.decodeIfPresent(String.self, forKey: .bleachNotes)).nilIfEmpty
+        straighteningNotes = (try? c.decodeIfPresent(String.self, forKey: .straighteningNotes)).nilIfEmpty
         recommendations = (try? c.decodeIfPresent(String.self, forKey: .recommendations)).nilIfEmpty
         homeProducts = (try? c.decodeIfPresent(String.self, forKey: .homeProducts)).nilIfEmpty
         updatedAt = try? c.decodeIfPresent(Date.self, forKey: .updatedAt)
@@ -44,23 +54,25 @@ struct HairDiagnosis: Codable, Equatable {
         try c.encodeIfPresent(hairType?.rawValue, forKey: .hairType)
         try c.encodeIfPresent(length?.rawValue, forKey: .length)
         try c.encodeIfPresent(thickness?.rawValue, forKey: .thickness)
-        try c.encodeIfPresent(condition?.rawValue, forKey: .condition)
+        try c.encode(conditions.map(\.rawValue), forKey: .conditions)
+        try c.encodeIfPresent(conditions.first?.rawValue, forKey: .condition)
         try c.encode(chemicalProcesses, forKey: .chemicalProcesses)
         try c.encode(hasDye, forKey: .hasDye)
         try c.encode(hasBleach, forKey: .hasBleach)
         try c.encode(hasStraightening, forKey: .hasStraightening)
+        try c.encodeIfPresent(hasDye ? dyeNotes?.trimmedOrNil : nil, forKey: .dyeNotes)
+        try c.encodeIfPresent(hasBleach ? bleachNotes?.trimmedOrNil : nil, forKey: .bleachNotes)
+        try c.encodeIfPresent(hasStraightening ? straighteningNotes?.trimmedOrNil : nil, forKey: .straighteningNotes)
         try c.encodeIfPresent(recommendations, forKey: .recommendations)
         try c.encodeIfPresent(homeProducts, forKey: .homeProducts)
         try c.encodeIfPresent(updatedAt, forKey: .updatedAt)
     }
 
-    /// Procesos previos marcados (tinte, decoloración, alisado)
+    /// Tratamientos marcados, con sus notas: "Tinte: 7.1 hace dos meses"
     var previousTreatments: [String] {
-        var list: [String] = []
-        if hasDye { list.append("Tinte") }
-        if hasBleach { list.append("Decoloración") }
-        if hasStraightening { list.append("Alisado") }
-        return list
+        [("Tinte", hasDye, dyeNotes), ("Decoloración", hasBleach, bleachNotes), ("Alisado", hasStraightening, straighteningNotes)]
+            .filter(\.1)
+            .map { title, _, notes in notes.map { "\(title): \($0)" } ?? title }
     }
 }
 

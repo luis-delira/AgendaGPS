@@ -97,7 +97,7 @@ fun SummaryScreen(salon: SalonViewModel, go: SalonRoutes) {
                     }
                 }
 
-                SurveyResults(surveys, surveysError, salon::fetchSurveys)
+                SurveyResults(surveys, surveysError, salon::fetchSurveys, go::surveys)
             }
         }
     }
@@ -132,6 +132,7 @@ private fun SummaryAppointment(appointment: Appointment, onClick: () -> Unit) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(appointment.clientName, fontWeight = FontWeight.SemiBold, color = Girly.DeepRose)
             Text(appointment.serviceName, style = MaterialTheme.typography.bodyMedium, color = Girly.SoftText)
+            ConfirmationLabel(appointment)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(Formats.time(appointment.date), fontWeight = FontWeight.SemiBold, color = Girly.Pink)

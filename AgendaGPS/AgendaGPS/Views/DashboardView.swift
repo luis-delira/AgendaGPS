@@ -188,6 +188,7 @@ struct TarjetaCita: View {
                 Text(appointment.serviceName)
                     .font(.subheadline)
                     .foregroundColor(Theme.softText)
+                ConfirmationLabel(appointment: appointment)
             }
             .padding(.leading, 4)
 

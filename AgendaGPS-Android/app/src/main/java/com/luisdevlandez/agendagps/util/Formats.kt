@@ -19,6 +19,8 @@ object Formats {
     fun date(millis: Long) = millis.format("d MMM yyyy")
     fun longDate(millis: Long) = millis.format("d 'de' MMMM 'de' yyyy")
     fun dateTime(millis: Long) = millis.format("d MMM yyyy, h:mm a")
+    fun fullDateTime(millis: Long) = millis.format("EEEE d 'de' MMMM, h:mm a")
+    fun monthName(month: Int): String = java.time.Month.of(month).getDisplayName(java.time.format.TextStyle.FULL, locale)
     fun shortDateTime(millis: Long) = millis.format("d MMM, h:mm a")
     fun month(month: YearMonth): String = DateTimeFormatter.ofPattern("MMM yy", locale).format(month)
     fun monthTitle(month: YearMonth): String =

@@ -25,11 +25,11 @@ struct AddAppointmentView: View {
                         Text("Por favor, agrega clientas primero.")
                             .foregroundColor(.red)
                     } else {
-                        Picker("Seleccionar clienta", selection: $selectedClientId) {
-                            Text("Selecciona...").tag("")
-                            ForEach(clientsViewModel.clients) { client in
-                                Text(client.name).tag(client.id ?? "")
-                            }
+                        NavigationLink {
+                            ClientPickerView(clients: clientsViewModel.clients, selectedId: $selectedClientId)
+                        } label: {
+                            LabeledContent("Seleccionar clienta",
+                                           value: clientsViewModel.clients.first { $0.id == selectedClientId }?.name ?? "Selecciona...")
                         }
                     }
                 }

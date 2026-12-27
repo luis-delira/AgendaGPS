@@ -7,6 +7,8 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
     
     static let shared = NotificationManager()
     @Published var pendingNotifications: [UNNotificationRequest] = []
+    @Published var openBirthdays = false // Se tocó el aviso mensual de cumpleaños
+    private var monthlyBirthdays: [Int: String]?
     
     override init() {
         super.init()
@@ -104,6 +106,66 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.fetchPendingNotifications() }
     }
     
+    /// Aviso el día 1 de cada mes, a las 9:00, con las cumpleañeras de ese mes. Se vuelve a
+    /// programar solo si cambian los datos. Los meses sin cumpleaños no avisan.
+    func scheduleMonthlyBirthdays(clients: [Client]) {
+        var summaries: [Int: String] = [:]
+        for month in 1...12 {
+            summaries[month] = MessageGroup.birthdaySummary(in: month, clients: clients)
+        }
+        guard summaries != monthlyBirthdays else { return }
+        monthlyBirthdays = summaries
+        
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: (1...12).map { "cumpleaneras-\($0)" })
+        let months = Calendar(identifier: .gregorian).monthNames
+        for (month, summary) in summaries {
+            let content = UNMutableNotificationContent()
+            content.title = "🎂 Cumpleañeras de \(months[month - 1])"
+            content.body = "\(summary). Toca para felicitarlas."
+            content.sound = .default
+            let trigger = UNCalendarNotificationTrigger(dateMatching: DateComponents(month: month, day: 1, hour: 9), repeats: true)
+            center.add(UNNotificationRequest(identifier: "cumpleaneras-\(month)", content: content, trigger: trigger))
+        }
+    }
+    
+    struct Notice {
+        let id: String
+        let title: String
+        let body: String
+    }
+    
+    /// Avisa una sola vez de cada respuesta nueva de una clienta. `notices` son todas las que hay
+    /// en el servidor: la primera vez solo se anotan, para no avisar de las antiguas.
+    func announceNew(_ notices: [Notice], kind: String, userId: String) {
+        let key = "avisos-\(kind)-\(userId)"
+        let seen = UserDefaults.standard.stringArray(forKey: key).map(Set.init)
+        let ids = Set(notices.map(\.id))
+        guard seen != ids else { return }
+        UserDefaults.standard.set(Array(ids), forKey: key)
+        guard let seen else { return }
+        
+        for notice in notices where !seen.contains(notice.id) {
+            let content = UNMutableNotificationContent()
+            content.title = notice.title
+            content.body = notice.body
+            content.sound = .default
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "\(kind)-\(notice.id)", content: content, trigger: nil))
+        }
+    }
+    
+    func cancelMonthlyBirthdays() {
+        monthlyBirthdays = nil
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: (1...12).map { "cumpleaneras-\($0)" })
+    }
+    
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        if response.notification.request.identifier.hasPrefix("cumpleaneras-") {
+            DispatchQueue.main.async { self.openBirthdays = true }
+        }
+        completionHandler()
+    }
+    
     func fetchPendingNotifications() {
         UNUserNotificationCenter.current().getPendingNotificationRequests { requests in
             DispatchQueue.main.async {
@@ -118,5 +180,13 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
     
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner, .sound])
+    }
+}
+
+private extension Calendar {
+    var monthNames: [String] {
+        var calendar = self
+        calendar.locale = Locale(identifier: "es_MX")
+        return calendar.monthSymbols
     }
 }

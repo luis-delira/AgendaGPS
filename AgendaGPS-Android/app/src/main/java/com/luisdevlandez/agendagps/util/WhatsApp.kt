@@ -33,10 +33,10 @@ object WhatsApp {
     fun link(message: String, number: String): String =
         "https://wa.me/$number?text=" + URLEncoder.encode(message, "UTF-8").replace("+", "%20")
 
-    /** Abre la conversación con el mensaje listo para enviar. */
-    fun send(context: Context, message: String, phone: String?) {
-        val number = normalizedPhone(phone) ?: return
-        open(context, Intent(Intent.ACTION_VIEW, Uri.parse(link(message, number))))
+    /** Abre la conversación con el mensaje listo para enviar. Devuelve si se pudo abrir. */
+    fun send(context: Context, message: String, phone: String?): Boolean {
+        val number = normalizedPhone(phone) ?: return false
+        return open(context, Intent(Intent.ACTION_VIEW, Uri.parse(link(message, number))))
     }
 
     /**
@@ -68,11 +68,13 @@ object WhatsApp {
     private fun isInstalled(context: Context, name: String): Boolean =
         runCatching { context.packageManager.getPackageInfo(name, 0) }.isSuccess
 
-    private fun open(context: Context, intent: Intent) {
+    private fun open(context: Context, intent: Intent): Boolean {
         try {
             context.startActivity(intent)
+            return true
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(context, "No se pudo abrir WhatsApp.", Toast.LENGTH_LONG).show()
+            return false
         }
     }
 
@@ -86,7 +88,7 @@ object WhatsApp {
         val card = "💖".repeat(stamps) + "🤍".repeat(remaining)
         val encouragement = when (remaining) {
             0 -> "🎁 ¡Completaste tu tarjeta! Tu premio te está esperando en tu próxima visita."
-            1 -> "¡Solo te falta 1 sello para ganar tu premio! 🎁 Te esperamos muy pronto."
+            1 -> "¡Solo te falta 1 sello para ganar tu premio! 🎁 Te espero muy pronto."
             max -> "Con cada visita sumas un sello. ¡Completa los $max y gana tu premio! 🎁"
             else -> "¡Vas muy bien! Te faltan $remaining sellos para ganar tu premio. 🎁 Agenda tu próxima cita y sigue sumando."
         }
@@ -104,16 +106,23 @@ object WhatsApp {
     fun surveyMessage(appointment: Appointment, link: String): String = """
         ¡Hola ${appointment.clientName.firstWord}! 💖
 
-        Gracias por tu visita. ¿Nos cuentas cómo te fue con tu servicio de ${appointment.serviceName}? Es una encuesta muy corta:
+        Gracias por tu visita. ¿Me cuentas cómo te fue con tu servicio de ${appointment.serviceName}? Es una encuesta muy corta:
 
         $link
 
-        ¡Tu opinión nos ayuda a mejorar! ✨
+        ¡Tu opinión me ayuda a mejorar! ✨
     """.trimIndent()
 
-    fun appointmentReminderMessage(appointment: Appointment): String =
-        Formats.sentence(
-            "Hola ${appointment.clientName}, te recordamos tu cita de ${appointment.serviceName} " +
-                "para el día ${Formats.dateTime(appointment.date)}",
-        ) + " ¡Te esperamos!"
+    /** Recordatorio de una cita, con el enlace para confirmarla. */
+    fun confirmationMessage(appointment: Appointment, link: String): String = """
+        ¡Hola ${appointment.clientName.firstWord}! 💖
+
+        Te recuerdo tu cita de ${appointment.serviceName}:
+        📅 ${Formats.fullDateTime(appointment.date)}
+
+        Confírmala aquí, solo toma un segundo:
+        $link
+
+        ¡Te espero! ✨
+    """.trimIndent()
 }

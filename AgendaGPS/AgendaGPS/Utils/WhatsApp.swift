@@ -65,7 +65,7 @@ extension WhatsApp {
         case 0:
             encouragement = "🎁 ¡Completaste tu tarjeta! Tu premio te está esperando en tu próxima visita."
         case 1:
-            encouragement = "¡Solo te falta 1 sello para ganar tu premio! 🎁 Te esperamos muy pronto."
+            encouragement = "¡Solo te falta 1 sello para ganar tu premio! 🎁 Te espero muy pronto."
         case max:
             encouragement = "Con cada visita sumas un sello. ¡Completa los \(max) y gana tu premio! 🎁"
         default:
@@ -89,21 +89,31 @@ extension WhatsApp {
         return """
         ¡Hola \(firstName)! 💖
 
-        Gracias por tu visita. ¿Nos cuentas cómo te fue con tu servicio de \(appointment.serviceName)? Es una encuesta muy corta:
+        Gracias por tu visita. ¿Me cuentas cómo te fue con tu servicio de \(appointment.serviceName)? Es una encuesta muy corta:
 
         \(link)
 
-        ¡Tu opinión nos ayuda a mejorar! ✨
+        ¡Tu opinión me ayuda a mejorar! ✨
         """
     }
 
-    /// Recordatorio de una cita
-    static func appointmentReminderMessage(for appointment: Appointment) -> String {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        formatter.locale = Locale(identifier: "es_MX")
-        let fecha = formatter.string(from: appointment.date)
-        return "Hola \(appointment.clientName), te recordamos tu cita de \(appointment.serviceName) para el día \(fecha). ¡Te esperamos!"
+    /// Recordatorio de una cita, con el enlace para confirmarla
+    static func confirmationMessage(for appointment: Appointment, link: String) -> String {
+        """
+        ¡Hola \(appointment.clientName.firstWord)! 💖
+
+        Te recuerdo tu cita de \(appointment.serviceName):
+        📅 \(longDate(appointment.date))
+
+        Confírmala aquí, solo toma un segundo:
+        \(link)
+
+        ¡Te espero! ✨
+        """
+    }
+
+    /// "viernes, 27 de diciembre, 10:00 a.m."
+    static func longDate(_ date: Date) -> String {
+        date.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute().locale(Locale(identifier: "es_MX")))
     }
 }

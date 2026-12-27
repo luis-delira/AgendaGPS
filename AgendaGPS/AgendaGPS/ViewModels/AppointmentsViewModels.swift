@@ -11,6 +11,8 @@ class AppointmentsViewModel: ObservableObject {
     // Citas tal como llegan de Firestore (Android no guarda el nombre de la clienta)
     private var storedAppointments: [Appointment] = []
     private var clientsById: [String: Client] = [:]
+    // Fecha de cada cita ya confirmada por la clienta, por token
+    private var confirmedDates: [String: Date] = [:]
     
     private var db: Firestore {
         Firestore.firestore()
@@ -24,10 +26,13 @@ class AppointmentsViewModel: ObservableObject {
     
     // Listener en tiempo real. Se guarda para no duplicarlo y poder quitarlo.
     private var listener: ListenerRegistration?
+    private var confirmationsListener: ListenerRegistration?
+    private var confirmationsCollection: CollectionReference { db.collection("confirmations") }
 
     init(userId: String) {
         self.userId = userId
         fetchAppointments()
+        fetchConfirmations()
     }
     
     /// Recibe la lista de clientas para completar nombre y teléfono en cada cita
@@ -52,12 +57,48 @@ class AppointmentsViewModel: ObservableObject {
             } else if enriched.clientName.isEmpty {
                 enriched.clientName = "Clienta"
             }
+            // Si la cita cambió de fecha después de confirmarse, la confirmación ya no vale
+            if let token = appointment.confirmationId, let date = confirmedDates[token] {
+                enriched.isConfirmed = abs(date.timeIntervalSince(appointment.date)) < 60
+            }
             return enriched
         }
     }
 
     deinit {
         listener?.remove()
+        confirmationsListener?.remove()
+    }
+
+    private func fetchConfirmations() {
+        confirmationsListener = confirmationsCollection
+            .whereField("ownerId", isEqualTo: userId)
+            // Con metadatos: así también avisa cuando el servidor confirma que no hay cambios
+            .addSnapshotListener(includeMetadataChanges: true) { [weak self] snapshot, error in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    if let error {
+                        print("Error al cargar las confirmaciones: \(error.localizedDescription)")
+                        return
+                    }
+                    self.confirmedDates = Dictionary(uniqueKeysWithValues: (snapshot?.documents ?? []).compactMap { document in
+                        guard document.get("status") as? String == "confirmed",
+                              let date = document.get("date") as? Timestamp else { return nil }
+                        return (document.documentID, date.dateValue())
+                    })
+                    self.rebuildAppointments()
+                    if let snapshot, !snapshot.metadata.isFromCache {
+                        let notices = snapshot.documents.filter { $0.get("status") as? String == "confirmed" }.map {
+                            NotificationManager.Notice(
+                                id: $0.documentID,
+                                title: "✅ \($0.get("firstName") as? String ?? "Una clienta") confirmó su cita",
+                                body: "\($0.get("serviceName") as? String ?? "Cita"): \($0.get("dateText") as? String ?? "")"
+                            )
+                        }
+                        NotificationManager.shared.announceNew(notices, kind: "confirmada", userId: self.userId)
+                    }
+                }
+            }
     }
 
     func fetchAppointments() {
@@ -120,7 +161,14 @@ class AppointmentsViewModel: ObservableObject {
     func updateAppointment(appointment: Appointment) {
         guard let appointmentId = appointment.id else { return }
         do {
+            let previous = storedAppointments.first { $0.id == appointmentId }
             try appointmentsCollection.document(appointmentId).updateModelFields(from: appointment, fields: Appointment.firestoreFields)
+            // Otra fecha, clienta o servicio: el enlace que tenía la clienta deja de valer
+            if let previous, let token = previous.confirmationId,
+               previous.date != appointment.date || previous.clientId != appointment.clientId || previous.serviceName != appointment.serviceName {
+                confirmationsCollection.document(token).delete()
+                appointmentsCollection.document(appointmentId).updateData(["confirmationId": FieldValue.delete()])
+            }
             print("Cita actualizada")
         } catch {
             print("Error al actualizar la cita: \(error.localizedDescription)")
@@ -176,6 +224,9 @@ class AppointmentsViewModel: ObservableObject {
         // Cancelamos sus recordatorios para que no suenen después de borrarla
         NotificationManager.shared.cancelarNotificacion(id: id)
 
+        if let token = storedAppointments.first(where: { $0.id == id })?.confirmationId {
+            confirmationsCollection.document(token).delete()
+        }
         appointmentsCollection.document(id).delete { error in
             if let error = error {
                 print("Error al borrar la cita: \(error.localizedDescription)")
@@ -183,9 +234,35 @@ class AppointmentsViewModel: ObservableObject {
         }
     }
     
-    // Abre WhatsApp con un recordatorio de la cita para la clienta
-    func enviarWhatsApp(appointment: Appointment) {
-        WhatsApp.send(WhatsApp.appointmentReminderMessage(for: appointment), to: appointment.clientPhone)
+    /// Prepara el enlace para que la clienta confirme su cita y lo entrega cuando el servidor
+    /// lo guarda. Si ya tenía uno, reutiliza el mismo.
+    func prepareConfirmation(for appointment: Appointment, completion: @escaping (Result<String, SurveyError>) -> Void) {
+        SurveysViewModel.withTimeout(completion) { finish in
+            guard let id = appointment.id else {
+                return finish(.failure(SurveyError(message: "La cita todavía no se ha guardado.")))
+            }
+            let link = { (token: String) in SurveysViewModel.pageLink("confirmar?v=1", token: token) }
+            let handle = { (token: String) in { (error: Error?) in
+                finish(error.map { .failure(SurveyError(message: SurveysViewModel.message(for: $0))) } ?? .success(link(token)))
+            } }
+
+            if let existing = appointment.confirmationId {
+                // Puede venir de un intento sin conexión: esperamos a que esté en el servidor
+                return self.db.waitForPendingWrites(completion: handle(existing))
+            }
+            let token = SurveysViewModel.newToken()
+            let batch = self.db.batch()
+            batch.setData([
+                "ownerId": self.userId,
+                "firstName": String(appointment.clientName.firstWord.prefix(60)),
+                "serviceName": String(appointment.serviceName.prefix(120)),
+                "date": Timestamp(date: appointment.date),
+                "dateText": WhatsApp.longDate(appointment.date),
+                "status": "pending",
+                "createdAt": FieldValue.serverTimestamp()
+            ], forDocument: self.confirmationsCollection.document(token))
+            batch.updateData(["confirmationId": token], forDocument: self.appointmentsCollection.document(id))
+            batch.commit(completion: handle(token))
+        }
     }
 }
-

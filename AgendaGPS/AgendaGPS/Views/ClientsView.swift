@@ -5,6 +5,7 @@ struct ClientsView: View {
     @State private var showingAddClient = false
     @State private var loyaltyClient: Client? // Clienta cuya tarjeta de fidelidad se muestra
     @State private var searchText = ""
+    @State private var showingMessages = false
 
     private var filteredClients: [Client] {
         viewModel.clients.matching(name: searchText)
@@ -62,12 +63,12 @@ struct ClientsView: View {
                                                         .foregroundColor(Theme.softText)
 
                                                     if client.isBirthdayToday {
-                                                        Text("🎂 ¡Hoy!")
+                                                        Text(["🎂 ¡Hoy!", client.ageText].compactMap { $0 }.joined(separator: " · "))
                                                             .font(.caption)
                                                             .bold()
                                                             .foregroundColor(Theme.primaryPink)
                                                     } else {
-                                                        Text("🎁 \(birthday, format: .dateTime.day().month().year())")
+                                                        Text(["🎁 \(birthday.formatted(.dateTime.day().month().year()))", client.ageText].compactMap { $0 }.joined(separator: " · "))
                                                             .font(.caption)
                                                             .foregroundColor(Theme.softText)
                                                     }
@@ -123,6 +124,13 @@ struct ClientsView: View {
             .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Buscar por nombre")
             .autocorrectionDisabled()
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button(action: { showingMessages = true }) {
+                        Image(systemName: "envelope.fill")
+                            .foregroundColor(Theme.primaryPink)
+                    }
+                    .accessibilityLabel("Mensajes por grupo")
+                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(action: { showingAddClient = true }) {
                         Image(systemName: "plus.circle.fill")
@@ -130,6 +138,7 @@ struct ClientsView: View {
                     }
                 }
             }
+            .sheet(isPresented: $showingMessages) { MessagesView() }
             .sheet(isPresented: $showingAddClient) {
                 AddClientView(viewModel: viewModel)
             }

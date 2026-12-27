@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,9 +46,7 @@ import com.luisdevlandez.agendagps.ui.components.FormField
 import com.luisdevlandez.agendagps.ui.components.FormRow
 import com.luisdevlandez.agendagps.ui.components.FormScreen
 import com.luisdevlandez.agendagps.ui.components.FormSection
-import com.luisdevlandez.agendagps.ui.components.ListDialog
 import com.luisdevlandez.agendagps.ui.components.ToggleRow
-import com.luisdevlandez.agendagps.ui.components.ValueRow
 import com.luisdevlandez.agendagps.ui.theme.Girly
 
 /** Formulario del historial y diagnóstico capilar. */
@@ -60,7 +60,6 @@ fun DiagnosisScreen(salon: SalonViewModel, go: SalonRoutes, clientId: String) {
 private fun DiagnosisForm(salon: SalonViewModel, go: SalonRoutes, client: Client) {
     var diagnosis by remember { mutableStateOf(client.hairDiagnosis ?: HairDiagnosis()) }
     var newProcess by remember { mutableStateOf("") }
-    var choosingCondition by remember { mutableStateOf(false) }
 
     fun addProcess() {
         val process = newProcess.trimmedOrNull() ?: return
@@ -83,16 +82,25 @@ private fun DiagnosisForm(salon: SalonViewModel, go: SalonRoutes, client: Client
         FormSection("Tipo de cabello") { OptionPicker(HairType.entries, diagnosis.hairType) { diagnosis = diagnosis.copy(hairType = it) } }
         FormSection("Largo") { OptionPicker(HairLength.entries, diagnosis.length) { diagnosis = diagnosis.copy(length = it) } }
         FormSection("Grosor") { OptionPicker(HairThickness.entries, diagnosis.thickness) { diagnosis = diagnosis.copy(thickness = it) } }
-        FormSection("Condición") {
-            ValueRow("Condición", diagnosis.condition?.label ?: "Sin registrar", Girly.Pink) { choosingCondition = true }
+        FormSection("Condición", "Puedes elegir varias.") {
+            HairCondition.entries.forEachIndexed { i, option ->
+                if (i > 0) FormDivider()
+                val checked = option in diagnosis.conditions
+                FormRow(Modifier.toggleable(checked, role = Role.Checkbox) {
+                    diagnosis = diagnosis.copy(conditions = HairCondition.entries.filter { c -> if (c == option) it else c in diagnosis.conditions })
+                }) {
+                    Text(option.label, Modifier.weight(1f))
+                    Checkbox(checked, onCheckedChange = null)
+                }
+            }
         }
 
         FormSection("Tratamientos anteriores") {
-            ToggleRow("Tinte", diagnosis.hasDye) { diagnosis = diagnosis.copy(hasDye = it) }
+            TreatmentRows("Tinte", diagnosis.hasDye, diagnosis.dyeNotes, { diagnosis = diagnosis.copy(hasDye = it) }) { diagnosis = diagnosis.copy(dyeNotes = it) }
             FormDivider()
-            ToggleRow("Decoloración", diagnosis.hasBleach) { diagnosis = diagnosis.copy(hasBleach = it) }
+            TreatmentRows("Decoloración", diagnosis.hasBleach, diagnosis.bleachNotes, { diagnosis = diagnosis.copy(hasBleach = it) }) { diagnosis = diagnosis.copy(bleachNotes = it) }
             FormDivider()
-            ToggleRow("Alisado", diagnosis.hasStraightening) { diagnosis = diagnosis.copy(hasStraightening = it) }
+            TreatmentRows("Alisado", diagnosis.hasStraightening, diagnosis.straighteningNotes, { diagnosis = diagnosis.copy(hasStraightening = it) }) { diagnosis = diagnosis.copy(straighteningNotes = it) }
         }
 
         FormSection("Procesos químicos anteriores", "Por ejemplo: keratina, permanente, botox capilar.") {
@@ -126,13 +134,13 @@ private fun DiagnosisForm(salon: SalonViewModel, go: SalonRoutes, client: Client
             )
         }
     }
+}
 
-    if (choosingCondition) {
-        ListDialog<HairCondition?>(
-            "Condición", listOf(null) + HairCondition.entries, { it?.label ?: "Sin registrar" },
-            diagnosis.condition, { choosingCondition = false },
-        ) { diagnosis = diagnosis.copy(condition = it) }
-    }
+/** Interruptor que, al activarse, muestra un campo para sus notas. */
+@Composable
+private fun TreatmentRows(title: String, checked: Boolean, notes: String?, onCheck: (Boolean) -> Unit, onNotes: (String) -> Unit) {
+    ToggleRow(title, checked, onCheck)
+    if (checked) FormField(notes.orEmpty(), onNotes, "Notas de ${title.lowercase()}", maxLines = 4)
 }
 
 /** Opciones en una fila; tocar la elegida la deja sin registrar. */

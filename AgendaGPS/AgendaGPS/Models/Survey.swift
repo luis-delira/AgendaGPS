@@ -58,7 +58,7 @@ struct SurveyAnswers: Codable, Equatable {
             switch self {
             case .pampered: "Muy cómoda y consentida"
             case .comfortable: "Cómoda"
-            case .couldImprove: "Hay algo que podríamos mejorar"
+            case .couldImprove: "Hay algo que podrías mejorar"
             }
         }
     }

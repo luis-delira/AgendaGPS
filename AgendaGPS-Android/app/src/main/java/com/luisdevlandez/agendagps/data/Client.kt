@@ -5,6 +5,7 @@ import java.text.Collator
 import java.text.Normalizer
 import java.time.Instant
 import java.time.LocalDate
+import java.time.Period
 import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
@@ -20,6 +21,11 @@ data class Client(
     val stamps: Int = 0,
     val hairDiagnosis: HairDiagnosis? = null,
 ) {
+    /** "34 años", o null si no hay fecha de nacimiento o el año no se indicó (es el actual) */
+    val ageText: String?
+        get() = birthday?.toLocalDate()?.let { ageOn(it, LocalDate.now()) }?.takeIf { it > 0 }
+            ?.let { if (it == 1) "1 año" else "$it años" }
+
     val isBirthdayToday: Boolean
         get() {
             val day = birthday?.toLocalDate() ?: return false
@@ -44,6 +50,8 @@ data class Client(
     }
 }
 
+fun ageOn(birthday: LocalDate, day: LocalDate): Int = Period.between(birthday, day).years
+
 fun Long.toLocalDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate()
 
 /** Orden alfabético en español, sin distinguir mayúsculas (la Ñ va después de la N). */
@@ -60,6 +68,13 @@ fun List<Client>.matching(query: String): List<Client> {
     val words = query.folded().split(Regex("\\s+")).filter { it.isNotEmpty() }
     if (words.isEmpty()) return this
     return filter { client -> client.name.folded().let { name -> words.all { it in name } } }
+}
+
+/** Igual, pero también busca en los dígitos del teléfono. */
+fun List<Client>.matchingNameOrPhone(query: String): List<Client> {
+    val digits = query.filter { it.isDigit() }
+    val byName = matching(query).toSet()
+    return filter { client -> client in byName || (digits.isNotEmpty() && digits in client.phone.filter { it.isDigit() }) }
 }
 
 // MARK: Diagnóstico capilar
@@ -94,31 +109,38 @@ data class HairDiagnosis(
     val hairType: HairType? = null,
     val length: HairLength? = null,
     val thickness: HairThickness? = null,
-    val condition: HairCondition? = null,
+    val conditions: List<HairCondition> = emptyList(), // Puede tener varias
     val chemicalProcesses: List<String> = emptyList(),
     val hasDye: Boolean = false,
     val hasBleach: Boolean = false,
     val hasStraightening: Boolean = false,
+    val dyeNotes: String? = null,
+    val bleachNotes: String? = null,
+    val straighteningNotes: String? = null,
     val recommendations: String? = null,
     val homeProducts: String? = null,
     val updatedAt: Long? = null,
 ) {
+    /** Tratamientos marcados, con sus notas: "Tinte: 7.1 hace dos meses" */
     val previousTreatments: List<String>
-        get() = buildList {
-            if (hasDye) add("Tinte")
-            if (hasBleach) add("Decoloración")
-            if (hasStraightening) add("Alisado")
-        }
+        get() = listOf(
+            Triple("Tinte", hasDye, dyeNotes), Triple("Decoloración", hasBleach, bleachNotes), Triple("Alisado", hasStraightening, straighteningNotes),
+        ).filter { it.second }.map { (title, _, notes) -> if (notes == null) title else "$title: $notes" }
 
     fun toFields(): Map<String, Any> = buildMap {
         hairType?.let { put("hairType", it.value) }
         length?.let { put("length", it.value) }
         thickness?.let { put("thickness", it.value) }
-        condition?.let { put("condition", it.value) }
+        put("conditions", conditions.map { it.value })
+        // Formato anterior: una sola. Se sigue escribiendo para versiones sin actualizar
+        conditions.firstOrNull()?.let { put("condition", it.value) }
         put("chemicalProcesses", chemicalProcesses)
         put("hasDye", hasDye)
         put("hasBleach", hasBleach)
         put("hasStraightening", hasStraightening)
+        dyeNotes.trimmedOrNull()?.takeIf { hasDye }?.let { put("dyeNotes", it) }
+        bleachNotes.trimmedOrNull()?.takeIf { hasBleach }?.let { put("bleachNotes", it) }
+        straighteningNotes.trimmedOrNull()?.takeIf { hasStraightening }?.let { put("straighteningNotes", it) }
         recommendations?.let { put("recommendations", it) }
         homeProducts?.let { put("homeProducts", it) }
         updatedAt?.let { put("updatedAt", Timestamp(Date(it))) }
@@ -129,11 +151,16 @@ data class HairDiagnosis(
             hairType = optionOf<HairType>(f.text("hairType")),
             length = optionOf<HairLength>(f.text("length")),
             thickness = optionOf<HairThickness>(f.text("thickness")),
-            condition = optionOf<HairCondition>(f.text("condition")),
+            conditions = ((f["conditions"] as? List<*>) ?: listOf(f["condition"])).let { saved ->
+                HairCondition.entries.filter { it.value in saved }
+            },
             chemicalProcesses = (f["chemicalProcesses"] as? List<*>)?.filterIsInstance<String>().orEmpty(),
             hasDye = f.bool("hasDye"),
             hasBleach = f.bool("hasBleach"),
             hasStraightening = f.bool("hasStraightening"),
+            dyeNotes = f.text("dyeNotes"),
+            bleachNotes = f.text("bleachNotes"),
+            straighteningNotes = f.text("straighteningNotes"),
             recommendations = f.text("recommendations"),
             homeProducts = f.text("homeProducts"),
             updatedAt = f.millis("updatedAt"),

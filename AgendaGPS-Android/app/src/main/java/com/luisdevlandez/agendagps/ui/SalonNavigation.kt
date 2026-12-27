@@ -16,6 +16,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,6 +30,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.luisdevlandez.agendagps.data.MessageGroup
 import com.luisdevlandez.agendagps.data.SalonViewModel
 import com.luisdevlandez.agendagps.ui.screens.*
 import com.luisdevlandez.agendagps.ui.theme.Girly
@@ -49,6 +51,8 @@ class SalonRoutes(private val nav: NavController) {
     fun back() { nav.popBackStack() }
     fun client(id: String) = open("clienta/$id")
     fun newClient() = open("clienta-nueva")
+    fun surveys() = open("encuestas")
+    fun messages(group: MessageGroup) = open("mensajes/${group.name}")
     fun editClient(id: String) = open("clienta/$id/editar")
     fun clientAppointments(id: String) = open("clienta/$id/citas")
     fun diagnosis(id: String) = open("clienta/$id/diagnostico")
@@ -62,11 +66,18 @@ class SalonRoutes(private val nav: NavController) {
 private fun NavBackStackEntry.text(key: String) = arguments?.getString(key).orEmpty()
 
 @Composable
-fun SalonNavigation(salon: SalonViewModel) {
+fun SalonNavigation(salon: SalonViewModel, openBirthdays: Boolean, onBirthdaysOpened: () -> Unit) {
     val nav = rememberNavController()
     val go = SalonRoutes(nav)
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
+
+    LaunchedEffect(openBirthdays) {
+        if (openBirthdays) {
+            go.messages(MessageGroup.BIRTHDAYS)
+            onBirthdaysOpened()
+        }
+    }
 
     Column {
         Box(Modifier.weight(1f)) {
@@ -77,6 +88,8 @@ fun SalonNavigation(salon: SalonViewModel) {
                 composable(Tab.NOTIFICATIONS.route) { NotificationsScreen() }
                 composable(Tab.PROFILE.route) { ProfileScreen(salon) }
 
+                composable("mensajes/{grupo}") { MessagesScreen(salon, go, MessageGroup.valueOf(it.text("grupo"))) }
+                composable("encuestas") { SurveysScreen(salon, go) }
                 composable("clienta-nueva") { ClientFormScreen(salon, go, clientId = null) }
                 composable("clienta/{id}") { ClientScreen(salon, go, it.text("id")) }
                 composable("clienta/{id}/editar") { ClientFormScreen(salon, go, it.text("id")) }

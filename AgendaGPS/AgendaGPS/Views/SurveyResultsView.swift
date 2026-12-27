@@ -11,7 +11,15 @@ struct SurveyResultsSection: View {
         let stats = SurveyStats(surveys: surveys)
 
         VStack(alignment: .leading, spacing: 16) {
-            SectionHeader(title: "Encuestas", count: stats.answeredCount, icon: "star.bubble.fill")
+            HStack {
+                SectionHeader(title: "Encuestas", count: stats.answeredCount, icon: "star.bubble.fill")
+                Spacer()
+                if stats.sentCount > 0 {
+                    NavigationLink("Ver todas") { SurveysListView() }
+                        .font(.subheadline.bold())
+                        .padding(.trailing)
+                }
+            }
 
             if let errorMessage {
                 VStack(spacing: 8) {
@@ -96,7 +104,7 @@ struct SurveyCharts: View {
             }
 
             comments("Lo que más les gustó", stats.liked)
-            comments("Lo que podemos mejorar", stats.toImprove)
+            comments("Lo que puedo mejorar", stats.toImprove)
         }
     }
 

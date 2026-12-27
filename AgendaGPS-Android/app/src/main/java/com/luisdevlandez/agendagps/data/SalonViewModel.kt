@@ -20,9 +20,13 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.QuerySnapshot
 import com.luisdevlandez.agendagps.AgendaApplication
+import com.luisdevlandez.agendagps.util.ClientNotices
 import com.luisdevlandez.agendagps.util.ClientPhoto
+import com.luisdevlandez.agendagps.util.Formats
 import com.luisdevlandez.agendagps.util.Reminders
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +37,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.security.SecureRandom
 import java.util.Date
+import kotlin.math.abs
 import kotlin.random.Random
 
 data class SessionUser(val uid: String, val email: String, val displayName: String)
@@ -87,7 +92,11 @@ class SalonViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearAuthError() { _authError.value = "" }
 
-    fun signOut() = auth.signOut()
+    fun signOut() {
+        Reminders.updateMonthlyBirthdays(getApplication(), emptyList())
+        ClientNotices.stopChecking(getApplication())
+        auth.signOut()
+    }
 
     fun updateDisplayName(name: String) {
         val request = UserProfileChangeRequest.Builder().setDisplayName(name).build()
@@ -116,15 +125,23 @@ class SalonViewModel(app: Application) : AndroidViewModel(app) {
     private val clientsOrNull = MutableStateFlow<List<Client>?>(null)
     private val storedAppointments = MutableStateFlow<List<Appointment>?>(null)
 
+    /** Fecha de cada cita ya confirmada por la clienta, por token */
+    private val confirmedDates = MutableStateFlow<Map<String, Long>>(emptyMap())
+
     /** Clientas en orden alfabético; null mientras cargan */
     val clients: StateFlow<List<Client>?> = clientsOrNull
 
     /** Citas por fecha, con el nombre y teléfono de la clienta ya completados; null mientras cargan */
-    val appointments: StateFlow<List<Appointment>?> = combine(storedAppointments, clientsOrNull) { stored, clients ->
+    val appointments: StateFlow<List<Appointment>?> = combine(storedAppointments, clientsOrNull, confirmedDates) { stored, clients, confirmed ->
         val byId = clients.orEmpty().associateBy { it.id }
         stored?.map { appointment ->
             val client = byId[appointment.clientId]
-            appointment.copy(clientName = client?.name ?: "Clienta", clientPhone = client?.phone)
+            appointment.copy(
+                clientName = client?.name ?: "Clienta",
+                clientPhone = client?.phone,
+                // Si la cita cambió de fecha después de confirmarse, la confirmación ya no vale
+                isConfirmed = confirmed[appointment.confirmationId]?.let { abs(it - appointment.date) < 60_000 } ?: false,
+            )
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -158,21 +175,31 @@ class SalonViewModel(app: Application) : AndroidViewModel(app) {
         uid = newUid
         clientsOrNull.value = null
         storedAppointments.value = null
+        confirmedDates.value = emptyMap()
         _surveys.value = emptyList()
         _surveysError.value = null
         histories.clear()
         if (newUid == null) return
+        ClientNotices.startChecking(getApplication())
 
         listeners = listOf(
             userCollection("clients").addSnapshotListener { snapshot, error ->
                 if (error != null) logFailure("las clientas", error)
                 clientsOrNull.value = snapshot?.documents?.map { Client.from(it.id, it.data.orEmpty()) }?.sortedByName()
                     ?: clientsOrNull.value.orEmpty()
+                if (snapshot != null) Reminders.updateMonthlyBirthdays(getApplication(), clientsOrNull.value.orEmpty())
             },
             userCollection("appointments").orderBy("date", Query.Direction.ASCENDING).addSnapshotListener { snapshot, error ->
                 if (error != null) logFailure("las citas", error)
                 storedAppointments.value = snapshot?.documents?.mapNotNull { Appointment.from(it.id, it.data.orEmpty()) }
                     ?: storedAppointments.value.orEmpty()
+            },
+            // Con metadatos: así también llega cuando el servidor confirma que no hay cambios
+            db.collection("confirmations").whereEqualTo("ownerId", newUid).addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+                if (error != null) logFailure("las confirmaciones", error)
+                announceNew(newUid, ClientNotices.Kind.CONFIRMED, snapshot)
+                confirmedDates.value = snapshot?.documents.orEmpty().filter { it.getString("status") == "confirmed" }
+                    .mapNotNull { document -> document.data.orEmpty().millis("date")?.let { document.id to it } }.toMap()
             },
         )
         fetchSurveys()
@@ -182,13 +209,20 @@ class SalonViewModel(app: Application) : AndroidViewModel(app) {
         val owner = uid ?: return
         surveysListener?.remove()
         _surveysError.value = null
-        surveysListener = db.collection("surveys").whereEqualTo("ownerId", owner).addSnapshotListener { snapshot, error ->
+        surveysListener = db.collection("surveys").whereEqualTo("ownerId", owner).addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
             if (error != null) {
                 logFailure("las encuestas", error)
                 _surveysError.value = firestoreMessage(error)
                 return@addSnapshotListener
             }
             _surveys.value = snapshot?.documents?.map { Survey.from(it.id, it.data.orEmpty()) }.orEmpty()
+            announceNew(owner, ClientNotices.Kind.ANSWERED, snapshot)
+        }
+    }
+
+    private fun announceNew(owner: String, kind: ClientNotices.Kind, snapshot: QuerySnapshot?) {
+        if (snapshot != null && !snapshot.metadata.isFromCache) {
+            ClientNotices.announceNew(getApplication(), owner, kind, snapshot.documents, isFullList = true)
         }
     }
 
@@ -293,7 +327,14 @@ class SalonViewModel(app: Application) : AndroidViewModel(app) {
     /** Cambia los datos con los que se creó la cita y mueve sus recordatorios a la nueva fecha. */
     fun updateAppointmentData(id: String, draft: AppointmentDraft) {
         val current = appointment(id) ?: return
-        val fields = draft.toFields().mapValues { it.value ?: FieldValue.delete() }
+        val fields = draft.toFields().mapValues { it.value ?: FieldValue.delete() }.toMutableMap()
+        // Otra fecha, clienta o servicio: el enlace que tenía la clienta deja de valer
+        if (current.confirmationId != null &&
+            (draft.date != current.date || draft.clientId != current.clientId || draft.serviceName != current.serviceName)
+        ) {
+            deleteConfirmation(current)
+            fields["confirmationId"] = FieldValue.delete()
+        }
         userCollection("appointments").document(id).update(fields).logged("los datos de la cita")
 
         val pending = Reminders.pending(getApplication(), id)
@@ -358,17 +399,46 @@ class SalonViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteAppointment(id: String) {
         Reminders.cancel(getApplication(), id)
+        appointment(id)?.let(::deleteConfirmation)
         userCollection("appointments").document(id).delete().logged("el borrado de la cita")
     }
 
-    // MARK: Encuestas
+    private fun deleteConfirmation(appointment: Appointment) {
+        appointment.confirmationId?.let { db.collection("confirmations").document(it).delete().logged("el enlace anterior") }
+    }
+
+    // MARK: Encuestas y confirmaciones
+
+    /** Borra la encuesta y la desvincula de su cita, para poder enviar otra. */
+    fun deleteSurvey(id: String) {
+        val batch = db.batch().delete(db.collection("surveys").document(id))
+        appointments.value?.firstOrNull { it.surveyId == id }?.let {
+            batch.update(userCollection("appointments").document(it.id), "surveyId", FieldValue.delete())
+        }
+        batch.commit().logged("el borrado de la encuesta")
+    }
+
+    /** Enlace para responder la encuesta de una cita. */
+    fun prepareSurvey(id: String, onLink: (String) -> Unit, onError: (String) -> Unit) =
+        prepareLink(id, "surveys", "surveyId", "encuesta?v=2", { it.surveyId }, { emptyMap() }, onLink, onError)
+
+    /** Enlace para que la clienta confirme su cita. */
+    fun prepareConfirmation(id: String, onLink: (String) -> Unit, onError: (String) -> Unit) =
+        prepareLink(
+            id, "confirmations", "confirmationId", "confirmar?v=1", { it.confirmationId },
+            { mapOf("date" to Timestamp(Date(it.date)), "dateText" to Formats.fullDateTime(it.date)) }, onLink, onError,
+        )
 
     /**
-     * Prepara la encuesta de una cita y entrega su enlace cuando el servidor la confirma (si se
-     * enviara antes, la clienta podría abrir un enlace que aún no existe). Si la cita ya tiene
-     * encuesta, reutiliza la misma.
+     * Crea el documento público de una cita y entrega su enlace cuando el servidor lo guarda (si se
+     * enviara antes, la clienta podría abrir un enlace que aún no existe). Si la cita ya tiene uno,
+     * reutiliza el mismo.
      */
-    fun prepareSurvey(id: String, onLink: (String) -> Unit, onError: (String) -> Unit) {
+    private fun prepareLink(
+        id: String, collection: String, field: String, page: String,
+        existing: (Appointment) -> String?, extra: (Appointment) -> Map<String, Any>,
+        onLink: (String) -> Unit, onError: (String) -> Unit,
+    ) {
         val current = appointment(id) ?: return onError("La cita todavía no se ha guardado.")
         var finished = false
         fun finish(action: () -> Unit) {
@@ -383,36 +453,34 @@ class SalonViewModel(app: Application) : AndroidViewModel(app) {
             finish { onError("No hay conexión con el servidor. Inténtalo de nuevo cuando tengas internet.") }
         }
 
-        val token = current.surveyId ?: newToken()
-        val request = if (current.surveyId != null) {
+        val saved = existing(current)
+        val token = saved ?: newToken()
+        val request = if (saved != null) {
             // Puede venir de un intento sin conexión: esperamos a que esté en el servidor
             db.waitForPendingWrites()
         } else {
             db.batch()
                 .set(
-                    db.collection("surveys").document(token),
+                    db.collection(collection).document(token),
                     mapOf(
                         "ownerId" to uid,
                         "firstName" to current.clientName.firstWord.take(60),
                         "serviceName" to current.serviceName.take(120),
                         "status" to Survey.PENDING,
                         "createdAt" to FieldValue.serverTimestamp(),
-                    ),
+                    ) + extra(current),
                 )
-                .update(userCollection("appointments").document(id), "surveyId", token)
+                .update(userCollection("appointments").document(id), field, token)
                 .commit()
         }
         request
-            .addOnSuccessListener { finish { onLink(surveyLink(token)) } }
+            // El token va después de "#", así no queda en los registros del servidor
+            .addOnSuccessListener { finish { onLink("https://${FirebaseApp.getInstance().options.projectId}.web.app/$page#$token") } }
             .addOnFailureListener {
-                logFailure("la encuesta", it)
+                logFailure("el enlace", it)
                 finish { onError(firestoreMessage(it)) }
             }
     }
-
-    // El token va después de "#", así no queda en los registros del servidor
-    private fun surveyLink(token: String) =
-        "https://${FirebaseApp.getInstance().options.projectId}.web.app/encuesta?v=2#$token"
 
     private fun newToken(): String {
         val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
@@ -422,7 +490,7 @@ class SalonViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun firestoreMessage(error: Exception): String =
         if ((error as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-            "Firestore no permite usar las encuestas. Revisa que sus reglas de seguridad estén publicadas."
+            "Firestore no lo permite. Revisa que sus reglas de seguridad estén publicadas."
         } else {
             error.localizedMessage ?: "No se pudo conectar con el servidor."
         }

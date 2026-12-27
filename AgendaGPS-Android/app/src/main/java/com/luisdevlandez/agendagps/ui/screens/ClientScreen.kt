@@ -106,7 +106,7 @@ fun ClientScreen(salon: SalonViewModel, go: SalonRoutes, id: String) {
                 client.email?.let { InfoRow(Icons.Filled.Email, it) }
                 LoyaltyRow(client) { go.loyalty(id) }
                 client.birthday?.let {
-                    InfoRow(Icons.Filled.CardGiftcard, Formats.date(it), if (client.isBirthdayToday) "🎂 ¡Hoy!" else null)
+                    InfoRow(Icons.Filled.CardGiftcard, listOfNotNull(Formats.date(it), client.ageText).joinToString(" · "), if (client.isBirthdayToday) "🎂 ¡Hoy!" else null)
                 }
                 client.notes?.let {
                     Column(Modifier.fillMaxWidth().girlyCard(14.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -261,8 +261,8 @@ private fun DiagnosisSection(diagnosis: HairDiagnosis?, onEdit: () -> Unit) {
         DiagnosisRow("Tipo de cabello", diagnosis.hairType?.label)
         DiagnosisRow("Largo", diagnosis.length?.label)
         DiagnosisRow("Grosor", diagnosis.thickness?.label)
-        DiagnosisRow("Condición", diagnosis.condition?.label)
-        DiagnosisRow("Tinte, decoloración o alisado", diagnosis.previousTreatments.joinToString().ifEmpty { "Ninguno" })
+        DiagnosisRow("Condición", diagnosis.conditions.joinToString { it.label }.ifEmpty { null })
+        DiagnosisText("Tratamientos anteriores", diagnosis.previousTreatments.joinToString("\n").ifEmpty { "Ninguno" })
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Procesos químicos anteriores", style = MaterialTheme.typography.bodyMedium, color = Girly.SoftText)

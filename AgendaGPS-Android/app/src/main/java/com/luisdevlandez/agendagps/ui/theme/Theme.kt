@@ -25,6 +25,7 @@ object Girly {
     val SoftText = Color(0xFF8C6B7A)
     val Danger = Color(0xFFD32F2F)
     val WhatsApp = Color(0xFF34C759)
+    val Confirmed = Color(0xFF1E8E3E)
 
     // El último tono es el rosa claro al 25 % sobre blanco, ya mezclado para que sea opaco
     val Background = Brush.verticalGradient(listOf(Blush, Color.White, Color(0xFFFEEFF4)))

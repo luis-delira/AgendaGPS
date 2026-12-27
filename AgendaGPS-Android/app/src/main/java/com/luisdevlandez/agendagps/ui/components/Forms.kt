@@ -32,6 +32,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -61,6 +62,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.luisdevlandez.agendagps.data.Client
+import com.luisdevlandez.agendagps.data.matchingNameOrPhone
 import com.luisdevlandez.agendagps.data.toLocalDate
 import com.luisdevlandez.agendagps.ui.theme.Girly
 import com.luisdevlandez.agendagps.util.Formats
@@ -204,26 +206,41 @@ fun ClientRow(clients: List<Client>, selectedId: String, onSelect: (String) -> U
         valueColor = Girly.Pink, onClick = { choosing = true },
     )
     if (choosing) {
-        ListDialog("Seleccionar clienta", clients, { it.name }, clients.firstOrNull { it.id == selectedId }, { choosing = false }) { onSelect(it.id) }
+        ListDialog("Seleccionar clienta", clients, { it.name }, clients.firstOrNull { it.id == selectedId }, { choosing = false }, List<Client>::matchingNameOrPhone) { onSelect(it.id) }
     }
 }
 
 @Composable
-fun <T> ListDialog(title: String, items: List<T>, label: (T) -> String, selected: T?, onDismiss: () -> Unit, onSelect: (T) -> Unit) {
+fun <T> ListDialog(
+    title: String, items: List<T>, label: (T) -> String, selected: T?, onDismiss: () -> Unit,
+    search: ((List<T>, String) -> List<T>)? = null, onSelect: (T) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val shown = search?.invoke(items, query) ?: items
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                items(items) { item ->
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .selectable(item == selected, role = Role.RadioButton) { onDismiss(); onSelect(item) }
-                            .padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        RadioButton(item == selected, onClick = null)
-                        Text(label(item))
+            Column {
+                if (search != null) {
+                    OutlinedTextField(
+                        query, { query = it }, Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        placeholder = { Text("Nombre o teléfono") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                    )
+                    if (shown.isEmpty()) Text("Sin resultados", color = Girly.SoftText)
+                }
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    items(shown) { item ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .selectable(item == selected, role = Role.RadioButton) { onDismiss(); onSelect(item) }
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            RadioButton(item == selected, onClick = null)
+                            Text(label(item))
+                        }
                     }
                 }
             }

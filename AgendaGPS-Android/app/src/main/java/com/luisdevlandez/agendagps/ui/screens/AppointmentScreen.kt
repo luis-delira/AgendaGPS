@@ -96,6 +96,7 @@ private fun AppointmentContent(salon: SalonViewModel, go: SalonRoutes, appointme
     var formula by rememberSaveable(stateSaver = formulaSaver) { mutableStateOf(appointment.colorFormula ?: ColorFormula()) }
     var finishing by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
+    var confirming by remember { mutableStateOf(false) }
     var surveyError by remember { mutableStateOf<String?>(null) }
 
     val finish = {
@@ -126,13 +127,24 @@ private fun AppointmentContent(salon: SalonViewModel, go: SalonRoutes, appointme
             go.back()
         }
     }) {
-        // Una cita finalizada ya no necesita recordatorio
-        if (!appointment.isCompleted) {
+        if (appointment.needsConfirmation) {
             FormSection {
                 ActionRow(
-                    "Recordar por WhatsApp", Icons.AutoMirrored.Filled.Chat, color = Color.White, enabled = canSend,
+                    "Pedir confirmación por WhatsApp", Icons.AutoMirrored.Filled.Chat, color = Color.White, busy = confirming,
+                    enabled = canSend && !confirming && appointment.date > System.currentTimeMillis(),
                     modifier = Modifier.background(Girly.WhatsApp),
-                ) { WhatsApp.send(context, WhatsApp.appointmentReminderMessage(appointment), appointment.clientPhone) }
+                ) {
+                    confirming = true
+                    salon.prepareConfirmation(
+                        appointment.id,
+                        onLink = { confirming = false; WhatsApp.send(context, WhatsApp.confirmationMessage(appointment, it), appointment.clientPhone) },
+                        onError = { confirming = false; surveyError = it },
+                    )
+                }
+                FormRow {
+                    Text("Asistencia", Modifier.weight(1f))
+                    ConfirmationLabel(appointment)
+                }
             }
         }
 
@@ -208,7 +220,7 @@ private fun AppointmentContent(salon: SalonViewModel, go: SalonRoutes, appointme
             },
         )
     }
-    surveyError?.let { MessageDialog("No se pudo enviar la encuesta", it) { surveyError = null } }
+    surveyError?.let { MessageDialog("No se pudo preparar el enlace", it) { surveyError = null } }
 }
 
 @Composable
@@ -228,7 +240,7 @@ private fun SurveySection(salon: SalonViewModel, appointment: Appointment, canSe
         answers.result?.let { FormDivider(); ValueRow("Resultado", it.title) }
         answers.comfort?.let { FormDivider(); ValueRow("Durante la cita", it.title) }
         answers.liked?.let { FormDivider(); Comment("Lo que más le gustó", it) }
-        answers.toImprove?.let { FormDivider(); Comment("Le gustaría que mejoráramos", it) }
+        answers.toImprove?.let { FormDivider(); Comment("Le gustaría que mejorara", it) }
     }
 }
 
